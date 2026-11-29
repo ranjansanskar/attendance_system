@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getStudent } from "@/lib/student-session";
 import { ui } from "@/components/ui";
+import { Logo } from "@/components/logo";
 import { StudentLoginForm } from "./login-form";
 
 export const metadata = { title: "Student login" };
@@ -9,9 +10,11 @@ export default async function StudentLoginPage() {
   if (await getStudent()) redirect("/s");
   return (
     <main className="flex min-h-[80dvh] flex-col justify-center">
-      <div className={ui.card}>
-        <h1 className={ui.h1}>Ranjan Tutorials</h1>
-        <p className={`${ui.muted} mb-6`}>Student attendance</p>
+      <Logo width={180} className="mb-6 self-start" />
+      <div className={`${ui.card} p-6 shadow-[0_1px_2px_rgb(15_42_92/0.06),0_18px_40px_-12px_rgb(15_42_92/0.22)]`}>
+        <p className="font-chalk -rotate-2 text-2xl text-red-600">Every class counts.</p>
+        <h1 className={`${ui.h1} mt-1`}>Student log in</h1>
+        <p className={`${ui.muted} mt-1 mb-6`}>Use the roll number and PIN from your slip.</p>
         <StudentLoginForm />
       </div>
       <InstallHint />

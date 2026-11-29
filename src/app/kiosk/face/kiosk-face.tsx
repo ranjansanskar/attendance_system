@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SelfieCheck, type SelfieResult } from "@/components/face/selfie-check";
 import { loadHuman } from "@/components/face/human";
+import { Logo } from "@/components/logo";
 
 type Student = { id: string; name: string; roll_no: string; faceRegistered: boolean; marked: string | null };
 type Batch = { id: string; name: string; start_time: string; cancelled: boolean; students: Student[] };
@@ -124,15 +125,23 @@ export function KioskFace() {
   }, [batches, search]);
 
   return (
-    <main className="min-h-dvh bg-white p-4 text-zinc-900 sm:p-6">
+    <main className="bg-notebook min-h-dvh py-4 pr-4 pl-12 text-zinc-900 sm:p-6 sm:pl-20">
       <div className="mx-auto max-w-3xl space-y-5">
-        <header className="flex items-baseline justify-between gap-3">
-          <h1 className="text-2xl font-semibold">No phone? Check in here</h1>
-          <div className="flex gap-4 text-sm text-zinc-400">
-            <button onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})} className="underline">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-4">
+            <Logo width={150} />
+            <h1 className="font-display text-2xl font-extrabold tracking-tight">No phone? Check in here</h1>
+          </div>
+          <div className="flex gap-2 text-sm">
+            <button
+              onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}
+              className="min-h-11 rounded-xl border-[1.5px] border-zinc-300 bg-white px-3.5 font-semibold text-zinc-700"
+            >
               Full screen
             </button>
-            <a href="/kiosk" className="underline">QR kiosk</a>
+            <a href="/kiosk" className="flex min-h-11 items-center rounded-xl border-[1.5px] border-zinc-300 bg-white px-3.5 font-semibold text-zinc-700">
+              QR kiosk
+            </a>
           </div>
         </header>
 
@@ -168,7 +177,7 @@ export function KioskFace() {
                             key={s.id}
                             disabled={done || b.cancelled || !s.faceRegistered}
                             onClick={() => setPhase({ kind: "face", student: s })}
-                            className="rounded-xl border-2 border-zinc-200 px-3 py-4 text-left text-lg font-medium enabled:hover:border-blue-500 enabled:active:bg-blue-50 disabled:bg-zinc-50 disabled:text-zinc-400"
+                            className="rounded-xl border-2 border-zinc-200 bg-white px-3 py-4 text-left text-lg font-semibold enabled:hover:border-blue-500 enabled:active:bg-blue-50 disabled:bg-zinc-50 disabled:text-zinc-400"
                           >
                             {s.name}
                             <span className="block text-xs font-normal text-zinc-500">
@@ -229,12 +238,12 @@ export function KioskFace() {
               {phase.canRetry && (
                 <button
                   onClick={() => setPhase({ kind: "face", student: phase.student })}
-                  className="rounded-xl bg-blue-600 px-6 py-3 text-lg font-medium text-white"
+                  className="rounded-xl bg-blue-900 px-6 py-3 text-lg font-semibold text-white"
                 >
                   Try again
                 </button>
               )}
-              <button onClick={() => setPhase({ kind: "list" })} className="rounded-xl border border-zinc-300 px-6 py-3 text-lg">
+              <button onClick={() => setPhase({ kind: "list" })} className="rounded-xl border-[1.5px] border-zinc-300 bg-white px-6 py-3 text-lg font-semibold">
                 Back to names
               </button>
             </div>

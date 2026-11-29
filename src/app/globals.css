@@ -1,26 +1,173 @@
 @import "tailwindcss";
 
-:root {
-  --background: #fafafa;
-  --foreground: #18181b;
+/*
+ * Ranjan Tutorials brand.
+ * The colours come from the logo (blue open book, red "R") and the website's saffron accent (#FA8D03).
+ * The standard Tailwind palettes the app already uses are re-pointed at the brand, so every page picks it up:
+ *   zinc  → navy-tinted neutrals on warm paper
+ *   blue  → Book Blue (blue-900 = Ink Navy)
+ *   green → Ledger Green (Present)
+ *   amber → Saffron (Late; amber-600+ are dark enough for text on white)
+ *   red   → Crimson R (Absent)
+ */
+@theme {
+  --color-ink: #0f2a5c;
+  --color-book: #1e4ba8;
+  --color-saffron: #fa8d03;
+  --color-crimson: #c8202b;
+  --color-ledger: #0e7a55;
+  --color-paper: #f7f4ec;
+
+  --color-zinc-50: #f7f4ec;
+  --color-zinc-100: #efebe1;
+  --color-zinc-200: #e2ddd0;
+  --color-zinc-300: #c9cfdd;
+  --color-zinc-400: #9aa6c2;
+  --color-zinc-500: #5d6b8c;
+  --color-zinc-600: #46557a;
+  --color-zinc-700: #34436a;
+  --color-zinc-800: #1e2e52;
+  --color-zinc-900: #13254a;
+  --color-zinc-950: #0a1834;
+
+  --color-blue-50: #eef2fb;
+  --color-blue-100: #dce5f7;
+  --color-blue-200: #baccef;
+  --color-blue-300: #8eabe3;
+  --color-blue-400: #5d84d2;
+  --color-blue-500: #3563c0;
+  --color-blue-600: #1e4ba8;
+  --color-blue-700: #183c8a;
+  --color-blue-800: #14316f;
+  --color-blue-900: #0f2a5c;
+  --color-blue-950: #0a1c40;
+
+  --color-green-50: #effaf5;
+  --color-green-100: #e3f3ec;
+  --color-green-200: #c8eedd;
+  --color-green-300: #8fd9b8;
+  --color-green-400: #3fcb95;
+  --color-green-500: #16946a;
+  --color-green-600: #0e7a55;
+  --color-green-700: #0a5e41;
+  --color-green-800: #084a34;
+  --color-green-900: #063b2a;
+  --color-green-950: #03231a;
+
+  --color-amber-50: #fff8ec;
+  --color-amber-100: #ffebcc;
+  --color-amber-200: #ffd699;
+  --color-amber-300: #ffc170;
+  --color-amber-400: #fda534;
+  --color-amber-500: #fa8d03;
+  --color-amber-600: #b35f00;
+  --color-amber-700: #7a4100;
+  --color-amber-800: #633400;
+  --color-amber-900: #4f2a00;
+  --color-amber-950: #2e1800;
+
+  --color-red-50: #fdf0f0;
+  --color-red-100: #fbe1e2;
+  --color-red-200: #f6c2c5;
+  --color-red-300: #ee959a;
+  --color-red-400: #e2616a;
+  --color-red-500: #d43a44;
+  --color-red-600: #c8202b;
+  --color-red-700: #9e1720;
+  --color-red-800: #7e141b;
+  --color-red-900: #64121a;
+  --color-red-950: #3a070b;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
+  --font-chalk: var(--font-caveat), cursive;
+}
+
+:root {
+  --background: #f7f4ec;
+  --foreground: #0f2a5c;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #09090b;
-    --foreground: #f4f4f5;
+    --background: #0a1834;
+    --foreground: #eef2fb;
   }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+/* ---------- Backgrounds ---------- */
+
+/* Ruled exercise-book paper: faint blue lines and a red margin. Login and student pages. */
+.bg-notebook {
+  background-color: #fbfaf6;
+  background-image:
+    linear-gradient(90deg, transparent 31px, rgb(200 32 43 / 0.3) 31px, rgb(200 32 43 / 0.3) 33px, transparent 33px),
+    repeating-linear-gradient(180deg, transparent 0 31px, rgb(30 75 168 / 0.09) 31px 32px);
+}
+@media (min-width: 640px) {
+  .bg-notebook {
+    background-image:
+      linear-gradient(90deg, transparent 63px, rgb(200 32 43 / 0.3) 63px, rgb(200 32 43 / 0.3) 65px, transparent 65px),
+      repeating-linear-gradient(180deg, transparent 0 35px, rgb(30 75 168 / 0.1) 35px 36px);
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .bg-notebook {
+    background-color: #0a1834;
+    background-image:
+      linear-gradient(90deg, transparent 31px, rgb(226 97 106 / 0.25) 31px, rgb(226 97 106 / 0.25) 33px, transparent 33px),
+      repeating-linear-gradient(180deg, transparent 0 31px, rgb(255 255 255 / 0.05) 31px 32px);
+  }
+}
+
+/* Deep navy squared paper. Kiosk screens, so the QR stands out in a bright room. */
+.bg-chalkboard {
+  background-color: #0b1f45;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+/* Thin open-book line pattern on navy. Admin side menu and the login brand panel. */
+.bg-bookpattern {
+  background-color: #0f2a5c;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='40'%3E%3Cpath d='M6 14 C14 10 22 11 28 16 C34 11 42 10 50 14 V30 C42 26 34 27 28 32 C22 27 14 26 6 30 Z' fill='none' stroke='%23ffffff' stroke-opacity='0.07' stroke-width='1.5'/%3E%3C/svg%3E");
+}
+
+/* Warm saffron glow. Only for good moments, like a successful check-in. */
+.bg-sunrise {
+  background-color: #fff8ec;
+  background-image: radial-gradient(circle at 50% 38%, rgb(250 141 3 / 0.4) 0%, rgb(250 141 3 / 0.12) 32%, rgb(250 141 3 / 0) 60%);
+}
+@media (prefers-color-scheme: dark) {
+  .bg-sunrise {
+    background-color: #0a1834;
+    background-image: radial-gradient(circle at 50% 38%, rgb(250 141 3 / 0.3) 0%, rgb(250 141 3 / 0.08) 32%, rgb(250 141 3 / 0) 60%);
+  }
+}
+
+/* "PRESENT" rubber stamp on the check-in success screen. */
+@keyframes stamp-in {
+  0% { transform: rotate(-12deg) scale(2.2); opacity: 0; }
+  60% { transform: rotate(-12deg) scale(0.94); opacity: 1; }
+  100% { transform: rotate(-12deg) scale(1); opacity: 1; }
+}
+.stamp {
+  transform: rotate(-12deg);
+  animation: stamp-in 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2) both 0.15s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp { animation: none; }
 }
 
 /* Printing PIN slips: print only the slips. */

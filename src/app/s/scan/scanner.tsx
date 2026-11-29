@@ -198,16 +198,29 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
   return (
     <main className="space-y-5">
       <div className="flex items-center justify-between">
-        <Link href="/s" className={ui.muted}>← Back</Link>
+        <Link
+          href="/s"
+          aria-label="Back"
+          className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-zinc-900 shadow-[0_0_0_1px_rgb(15_42_92/0.1)] dark:bg-zinc-900 dark:text-zinc-100"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </Link>
         <h1 className={ui.h2}>Check in</h1>
-        <span className="w-10" />
+        <span className="w-11" />
       </div>
 
       {phase.kind === "scanning" && (
         <>
-          <div className="relative overflow-hidden rounded-2xl bg-black">
+          <div className="relative overflow-hidden rounded-3xl bg-blue-950">
             <video ref={videoRef} playsInline muted className="aspect-[3/4] w-full object-cover" />
-            <div className="pointer-events-none absolute inset-[15%] rounded-xl border-4 border-white/80" />
+            <div className="pointer-events-none absolute inset-[15%]" aria-hidden="true">
+              <span className="absolute top-0 left-0 h-10 w-10 rounded-tl-xl border-t-4 border-l-4 border-amber-500" />
+              <span className="absolute top-0 right-0 h-10 w-10 rounded-tr-xl border-t-4 border-r-4 border-amber-500" />
+              <span className="absolute bottom-0 left-0 h-10 w-10 rounded-bl-xl border-b-4 border-l-4 border-amber-500" />
+              <span className="absolute right-0 bottom-0 h-10 w-10 rounded-br-xl border-r-4 border-b-4 border-amber-500" />
+            </div>
           </div>
           <p className={`${ui.muted} text-center`}>Point your camera at the QR code on the entrance screen.</p>
         </>
@@ -236,21 +249,39 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
       )}
 
       {phase.kind === "done" && (
-        <div className={`${ui.card} py-10 text-center`}>
-          <div
-            className={`mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full text-4xl text-white ${
-              phase.status === "late" ? "bg-amber-500" : "bg-green-600"
-            }`}
-          >
-            ✓
+        <div className="bg-sunrise overflow-hidden rounded-3xl px-6 pt-12 pb-8 text-center shadow-[0_0_0_1px_rgb(15_42_92/0.08)]">
+          <div className="relative mx-auto mb-8 flex h-36 w-36 items-center justify-center rounded-full bg-white shadow-[0_20px_40px_-18px_rgb(15_42_92/0.45)] dark:bg-zinc-900">
+            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={phase.status === "late" ? "text-amber-600" : "text-green-600"}>
+              {phase.status === "late" ? (
+                <>
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </>
+              ) : (
+                <path d="M5 12l5 5L20 7" />
+              )}
+            </svg>
+            <span
+              aria-hidden="true"
+              className={`stamp font-display absolute -right-10 -bottom-2 rounded-lg border-4 border-double bg-amber-50/90 px-3 py-1 text-2xl font-extrabold tracking-[0.12em] ${
+                phase.status === "late" ? "border-amber-600 text-amber-600" : "border-red-600 text-red-600"
+              }`}
+            >
+              {phase.status === "late" ? "LATE" : "PRESENT"}
+            </span>
           </div>
-          <p className="text-2xl font-semibold text-zinc-900 dark:text-zinc-100">
-            {phase.alreadyMarked ? "Already marked" : phase.status === "late" ? "Marked late" : "You're checked in"}
+          <p className="font-display text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">
+            {phase.alreadyMarked ? "Already marked" : phase.status === "late" ? "Marked late" : "You're in!"}
           </p>
-          <p className="mt-1 text-zinc-600 dark:text-zinc-400">
-            {phase.batchName} · {phase.time}
+          <p className="mt-2 text-zinc-600 dark:text-zinc-300">
+            {phase.batchName} · <span className="font-semibold text-zinc-900 dark:text-zinc-100">{phase.time}</span>
           </p>
-          <Link href="/s" className={`${ui.buttonSecondary} mt-6`}>Done</Link>
+          {!phase.alreadyMarked && (
+            <p className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-green-700 shadow-[0_0_0_1px_rgb(15_42_92/0.08)] dark:bg-zinc-900 dark:text-green-400">
+              ✓ QR, location and face matched
+            </p>
+          )}
+          <Link href="/s" className={`${ui.button} mt-8 w-full py-3.5 text-base`}>Done</Link>
         </div>
       )}
 

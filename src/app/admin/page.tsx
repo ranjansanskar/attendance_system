@@ -43,7 +43,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-6">
       {error === "admin-only" && <p className={ui.error}>Only admins can do that.</p>}
-      <h1 className={ui.h1}>Dashboard</h1>
+      <div>
+        <p className={ui.muted}>
+          {new Date(`${today}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}
+        </p>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">Dashboard</h1>
+      </div>
       <div className="grid gap-4 sm:grid-cols-4">
         <Stat label="Active students" value={students.count ?? 0} />
         <Stat label="Active batches" value={batches.data?.length ?? 0} />
@@ -84,9 +89,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                         <Link className="underline" href={`/admin/today?batch=${b.id}`}>{b.name}</Link>
                       </td>
                       <td className={ui.td}>{formatTime(b.start_time)} – {formatTime(b.end_time)}</td>
-                      <td className={`${ui.td} text-right tabular-nums text-green-700`}>{c.present}</td>
-                      <td className={`${ui.td} text-right tabular-nums text-amber-600`}>{c.late}</td>
-                      <td className={`${ui.td} text-right tabular-nums text-red-600`}>{c.absent}</td>
+                      <td className={`${ui.td} text-right font-semibold tabular-nums text-green-700 dark:text-green-400`}>{c.present}</td>
+                      <td className={`${ui.td} text-right font-semibold tabular-nums text-amber-600 dark:text-amber-400`}>{c.late}</td>
+                      <td className={`${ui.td} text-right font-semibold tabular-nums text-red-600 dark:text-red-400`}>{c.absent}</td>
                       <td className={`${ui.td} text-right tabular-nums`}>{status === "scheduled" ? notYet : "—"}</td>
                       <td className={ui.td}>
                         {status === "scheduled" ? "Scheduled" : `${status === "holiday" ? "Holiday" : "Cancelled"}${s?.note ? ` – ${s.note}` : ""}`}
@@ -105,9 +110,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
 function Stat({ label, value, href, warn }: { label: string; value: number; href?: string; warn?: boolean }) {
   const body = (
-    <div className={ui.card}>
-      <p className={ui.muted}>{label}</p>
-      <p className={`mt-1 text-3xl font-semibold ${warn ? "text-amber-600" : "text-zinc-900 dark:text-zinc-100"}`}>{value}</p>
+    <div className={`${ui.card} h-full border-t-4 ${warn ? "border-amber-500" : "border-blue-600"} ${href ? "transition hover:-translate-y-0.5" : ""}`}>
+      <p className="text-sm font-medium text-zinc-600 dark:text-zinc-400">{label}</p>
+      <p className={`font-display mt-1 text-4xl font-extrabold tabular-nums ${warn ? "text-amber-600" : "text-zinc-900 dark:text-zinc-100"}`}>{value}</p>
     </div>
   );
   return href ? <Link href={href}>{body}</Link> : body;

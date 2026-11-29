@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-/** App icon: white "RT" on blue. Rendered at build time. */
+/** App icon: white "RT" on navy. Rendered at build time. */
 export function appIcon(size: number) {
   return new ImageResponse(
     (
@@ -11,7 +11,7 @@ export function appIcon(size: number) {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#2563eb",
+          background: "#0f2a5c",
           color: "white",
           fontSize: size * 0.36,
           fontWeight: 700,

@@ -26,7 +26,7 @@ export function StudentLoginForm() {
           required
         />
       </div>
-      <button className={`${ui.button} w-full py-3 text-base`} disabled={pending}>
+      <button className={`${ui.button} w-full py-3.5 text-base`} disabled={pending}>
         {pending ? "Logging in…" : "Log in"}
       </button>
     </form>

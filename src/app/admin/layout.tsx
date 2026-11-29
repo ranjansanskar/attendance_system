@@ -1,6 +1,7 @@
-import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { signOut } from "@/app/login/actions";
+import { Logo } from "@/components/logo";
+import { AdminNav } from "./admin-nav";
 
 const NAV = [
   { href: "/admin", label: "Dashboard" },
@@ -10,39 +11,42 @@ const NAV = [
   { href: "/admin/reports", label: "Reports" },
   { href: "/admin/alerts", label: "Alerts" },
   { href: "/admin/settings", label: "Settings", adminOnly: true },
-  { href: "/kiosk", label: "Kiosk: QR ↗" },
-  { href: "/kiosk/face", label: "Kiosk: no phone ↗" },
+];
+
+const KIOSKS = [
+  { href: "/kiosk", label: "Kiosk: QR screen", external: true },
+  { href: "/kiosk/face", label: "Kiosk: no phone", external: true },
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const { staff } = await requireStaff();
   return (
-    <div className="min-h-dvh bg-zinc-50 dark:bg-zinc-950">
-      <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <span className="font-semibold text-zinc-900 dark:text-zinc-100">Ranjan Tutorials · Attendance</span>
-          <nav className="flex flex-wrap gap-1">
-            {NAV.filter((n) => !n.adminOnly || staff.role === "admin").map((n) => (
-              <Link
-                key={n.href}
-                href={n.href}
-                className="rounded-md px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-              >
-                {n.label}
-              </Link>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-3 text-sm text-zinc-600 dark:text-zinc-400">
-            <span>
-              {staff.name} ({staff.role})
-            </span>
-            <form action={signOut}>
-              <button className="underline hover:text-zinc-900 dark:hover:text-zinc-100">Sign out</button>
-            </form>
-          </div>
+    <div className="flex min-h-dvh flex-col bg-zinc-50 lg:flex-row dark:bg-zinc-950">
+      <aside className="bg-bookpattern flex flex-col gap-4 px-4 py-4 text-white lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:shrink-0 lg:gap-7 lg:overflow-y-auto lg:px-4 lg:py-7">
+        <div className="flex items-center justify-between gap-3 lg:flex-col lg:items-stretch">
+          <Logo width={150} className="lg:self-start" />
+          <p className="text-xs font-semibold tracking-widest text-blue-200 uppercase lg:px-1">Attendance</p>
         </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+        <AdminNav items={NAV.filter((n) => !n.adminOnly || staff.role === "admin")} />
+        <div>
+          <p className="mb-1 hidden px-1 text-xs font-semibold tracking-widest text-blue-300 uppercase lg:block">Front desk</p>
+          <AdminNav items={KIOSKS} />
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-white/15 pt-3 text-sm lg:mt-auto lg:flex-col lg:items-stretch lg:pt-4">
+          <span className="text-blue-100">
+            <span className="font-semibold text-white">{staff.name}</span>
+            <span className="ml-1 text-blue-300">({staff.role})</span>
+          </span>
+          <form action={signOut}>
+            <button className="min-h-11 rounded-xl border-[1.5px] border-white/25 px-3.5 font-semibold text-white transition hover:bg-white/10 lg:w-full">
+              Sign out
+            </button>
+          </form>
+        </div>
+      </aside>
+      <main className="min-w-0 flex-1 px-4 py-6 lg:px-8 lg:py-8">
+        <div className="mx-auto max-w-6xl">{children}</div>
+      </main>
     </div>
   );
 }

@@ -1,3 +1,7 @@
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto min-h-dvh max-w-md bg-zinc-50 px-4 py-6 dark:bg-zinc-950">{children}</div>;
+  return (
+    <div className="bg-notebook min-h-dvh">
+      <div className="mx-auto min-h-dvh max-w-md py-6 pr-4 pl-11">{children}</div>
+    </div>
+  );
 }

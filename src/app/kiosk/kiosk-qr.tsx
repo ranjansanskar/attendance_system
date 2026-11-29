@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
+import { Logo } from "@/components/logo";
+
+/** Matches QR_WINDOW_MS in lib/qr.ts (server-only, so it cannot be imported here). */
+const QR_SECONDS = 15;
 
 type Feed = {
   url: string;
@@ -13,6 +17,11 @@ type Feed = {
 
 function clock(iso: string) {
   return new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
+}
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
 function hhmm(t: string) {
@@ -83,60 +92,138 @@ export function KioskQr() {
     };
   }, []);
 
+  const ring = 2 * Math.PI * 47; // circumference of the countdown ring (r = 47 in a 100×100 box)
+  const progress = Math.min(1, secondsLeft / QR_SECONDS);
+
   return (
-    <main className="flex min-h-dvh flex-col bg-white text-zinc-900 lg:flex-row">
-      <section className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
-        <h1 className="text-center text-2xl font-semibold sm:text-3xl">Ranjan Tutorials · Scan to check in</h1>
-        {feed?.openNow.length ? (
-          <p className="text-center text-lg text-zinc-600">
-            {feed.openNow.map((b) => `${b.name} (${hhmm(b.start_time)})`).join(" · ")}
+    <main className="bg-chalkboard relative flex min-h-dvh flex-col overflow-hidden text-white lg:flex-row">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
+        <span className="font-chalk absolute bottom-16 left-10 -rotate-3 text-4xl text-white/10">Assets = Liabilities + Capital</span>
+        <span className="font-chalk absolute top-8 right-28 rotate-3 text-4xl text-white/[0.08]">Dr = Cr</span>
+        <span className="font-chalk absolute right-16 bottom-10 text-3xl text-amber-500/20">x̄ = Σx / n</span>
+      </div>
+
+      <section className="relative flex flex-col gap-6 p-6 lg:w-96 lg:p-10">
+        <Logo width={200} className="self-start" />
+        <div>
+          <p className="text-sm font-semibold tracking-[0.12em] text-amber-300 uppercase">
+            {feed?.openNow.length ? "Now checking in" : "Check-in"}
           </p>
-        ) : (
-          <p className="text-center text-lg text-zinc-500">No batch is open for check-in right now</p>
-        )}
-        <div className="relative aspect-square w-full max-w-[min(70vh,520px)] rounded-2xl border-4 border-blue-600 p-3">
-          {qrSvg ? (
-            <div className="h-full w-full [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+          {feed?.openNow.length ? (
+            feed.openNow.map((b) => (
+              <div key={b.name} className="mt-2">
+                <p className="font-display text-4xl leading-tight font-extrabold tracking-tight">{b.name}</p>
+                <p className="mt-1 text-lg text-blue-100">
+                  {hhmm(b.start_time)} – {hhmm(b.end_time)}
+                </p>
+              </div>
+            ))
           ) : (
-            <div className="flex h-full items-center justify-center text-zinc-400">Loading…</div>
-          )}
-          {error && (
-            <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-white/90 p-6 text-center text-lg font-medium text-red-700">
-              {error}
-            </div>
+            <p className="font-display mt-2 text-3xl leading-tight font-extrabold">No batch is open right now</p>
           )}
         </div>
-        <p className="text-zinc-500">
-          New code in <span className="font-semibold tabular-nums text-zinc-900">{secondsLeft}s</span> · open the
-          Attendance app and tap “Scan QR”
-        </p>
-        <div className="flex gap-4 text-sm text-zinc-400">
-          <button onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})} className="underline">
+        <div className="mt-auto hidden flex-col gap-2 text-sm lg:flex">
+          <button
+            onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}
+            className="min-h-11 rounded-xl border-[1.5px] border-white/25 px-4 font-semibold transition hover:bg-white/10"
+          >
             Full screen
           </button>
-          <a href="/kiosk/face" className="underline">Switch to no-phone kiosk</a>
         </div>
       </section>
 
-      <aside className="border-t border-zinc-200 p-6 lg:w-96 lg:border-l lg:border-t-0">
-        <h2 className="mb-3 text-lg font-semibold">Just checked in</h2>
+      <section className="relative flex flex-1 flex-col items-center justify-center gap-6 p-6">
+        <div
+          aria-hidden="true"
+          className="absolute h-[640px] w-[640px] max-w-[140vw] rounded-full bg-[radial-gradient(circle,rgb(250_141_3/0.22)_0%,rgb(250_141_3/0.06)_45%,rgb(250_141_3/0)_70%)]"
+        />
+        <div className="relative aspect-square w-full max-w-[min(66vh,500px)]">
+          <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
+            <circle cx="50" cy="50" r="47" fill="none" stroke="rgb(255 255 255 / 0.12)" strokeWidth="1.6" />
+            <circle
+              cx="50"
+              cy="50"
+              r="47"
+              fill="none"
+              stroke="#fa8d03"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeDasharray={ring}
+              strokeDashoffset={ring * (1 - progress)}
+              className="transition-[stroke-dashoffset] duration-300 ease-linear"
+            />
+          </svg>
+          <div className="absolute inset-[9%] rounded-3xl bg-white p-[5%] text-blue-950 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.6)]">
+            {qrSvg ? (
+              <div
+                role="img"
+                aria-label="Check-in QR code. It changes every 15 seconds."
+                className="h-full w-full [&>svg]:h-full [&>svg]:w-full"
+                dangerouslySetInnerHTML={{ __html: qrSvg }}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-zinc-500">Loading…</div>
+            )}
+            {error && (
+              <div className="absolute inset-0 flex items-center justify-center rounded-3xl bg-white/95 p-6 text-center text-lg font-semibold text-red-700">
+                {error}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="relative text-center">
+          <p className="font-display text-2xl font-extrabold sm:text-3xl">Scan with the Attendance app</p>
+          <p className="mt-2 text-lg text-blue-100">
+            New code in <span className="font-bold text-amber-300 tabular-nums">{secondsLeft}s</span> · photos of this
+            code won&apos;t work
+          </p>
+        </div>
+      </section>
+
+      <aside className="relative flex flex-col gap-3 p-6 lg:w-96 lg:p-10">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold tracking-[0.12em] text-amber-300 uppercase">Just checked in</h2>
+          <span className="flex items-center gap-2 text-sm text-blue-100">
+            <span className="h-2 w-2 rounded-full bg-green-400" aria-hidden="true" />
+            Live
+          </span>
+        </div>
         {feed?.recent.length ? (
           <ul className="space-y-2">
-            {feed.recent.map((r) => (
-              <li key={r.id} className="flex items-center justify-between rounded-lg bg-zinc-50 px-3 py-2">
-                <span>
-                  <span className="font-medium">{r.name}</span>
-                  <span className="ml-2 text-sm text-zinc-500">#{r.roll_no}</span>
+            {feed.recent.map((r, i) => (
+              <li
+                key={r.id}
+                className={`flex items-center gap-3 rounded-2xl border border-white/10 px-3.5 py-3 ${i === 0 ? "bg-green-400/15" : "bg-white/5"}`}
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-900">
+                  {initials(r.name)}
                 </span>
-                <span className={`text-sm ${r.status === "late" ? "text-amber-600" : "text-green-700"}`}>
-                  {r.status === "late" ? "Late" : "✓"} {clock(r.checked_in_at)}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{r.name}</span>
+                  <span className="block text-sm text-blue-100">{clock(r.checked_in_at)}</span>
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-1 text-xs font-bold text-blue-950 ${r.status === "late" ? "bg-amber-500" : "bg-green-400"}`}
+                >
+                  {r.status === "late" ? "◷ Late" : "✓ Present"}
                 </span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-zinc-500">No check-ins yet today.</p>
+          <p className="text-blue-100">No check-ins yet today.</p>
         )}
+        <a
+          href="/kiosk/face"
+          className="mt-auto flex min-h-14 items-center justify-center gap-2.5 rounded-2xl bg-amber-500 px-4 text-lg font-bold text-blue-900 transition hover:bg-amber-400"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3" />
+            <circle cx="12" cy="11" r="3" />
+            <path d="M8 17c1-1.6 2.4-2.4 4-2.4s3 .8 4 2.4" />
+          </svg>
+          No phone? Check in with your face
+        </a>
       </aside>
     </main>
   );
