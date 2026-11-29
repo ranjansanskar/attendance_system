@@ -1,18 +1,25 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatTime, nowIST, toMinutes } from "@/lib/time";
+import { batchesOnDay, type Schedule } from "@/lib/schedule";
 
 /** Check-in opens this many minutes before a batch starts and stays open until it ends. */
 export const OPENS_BEFORE_MIN = 15;
 
+/** A batch as it runs today: start/end come from today's timing in its schedule. */
 type Batch = {
   id: string;
   name: string;
-  days: number[];
+  schedule: Schedule;
   start_time: string;
   end_time: string;
   late_after_min: number;
 };
+
+/** Is a batch (with today's times) open for check-in at `minutes` past midnight? */
+export function isOpenAt(b: { start_time: string; end_time: string }, minutes: number) {
+  return minutes >= toMinutes(b.start_time) - OPENS_BEFORE_MIN && minutes <= toMinutes(b.end_time);
+}
 
 export type CheckinOutcome =
   | { ok: true; status: "present" | "late"; batchName: string; checkedInAt: string; alreadyMarked: boolean }
@@ -30,20 +37,18 @@ export async function findCurrentBatch(
   const { date, weekday, minutes } = nowIST(now);
   const { data } = await db
     .from("student_batches")
-    .select("batches!inner(id, name, days, start_time, end_time, late_after_min, active)")
+    .select("batches!inner(id, name, schedule, late_after_min, active)")
     .eq("student_id", studentId)
     .eq("batches.active", true);
 
-  const todays = ((data ?? []) as unknown as { batches: Batch }[])
-    .map((r) => r.batches)
-    .filter((b) => b.days.includes(weekday))
-    .sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time));
+  const todays: Batch[] = batchesOnDay(
+    ((data ?? []) as unknown as { batches: Omit<Batch, "start_time" | "end_time"> }[]).map((r) => r.batches),
+    weekday,
+  );
 
   if (todays.length === 0) return { error: "You have no batch today." };
 
-  const open = todays.filter(
-    (b) => minutes >= toMinutes(b.start_time) - OPENS_BEFORE_MIN && minutes <= toMinutes(b.end_time),
-  );
+  const open = todays.filter((b) => isOpenAt(b, minutes));
   if (open.length > 0) {
     open.sort((a, b) => Math.abs(toMinutes(a.start_time) - minutes) - Math.abs(toMinutes(b.start_time) - minutes));
     return { batch: open[0], date, minutes };

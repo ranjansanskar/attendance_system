@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { firstStart, formatSchedule, type Schedule } from "@/lib/schedule";
 
 export type Mark = "present" | "late" | "absent" | "unmarked";
 export const MARK_LETTER: Record<Mark, string> = { present: "P", late: "L", absent: "A", unmarked: "–" };
@@ -22,11 +23,11 @@ export type Report = {
   to: string;
   totals: { held: number; present: number; late: number; absent: number; unmarked: number; pct: number | null };
   students: StudentRow[]; // lowest attendance first
-  batches: { id: string; name: string; start_time: string; held: number; pct: number | null }[];
+  batches: { id: string; name: string; timings: string; held: number; pct: number | null }[];
   days: { date: string; pct: number | null; marks: number }[];
   /** Per batch: students × dates, for the register sheet. */
   registers: {
-    batch: { id: string; name: string; start_time: string };
+    batch: { id: string; name: string; timings: string };
     dates: string[];
     rows: { id: string; name: string; roll_no: string; cells: Record<string, Mark>; pct: number | null }[];
   }[];
@@ -58,10 +59,12 @@ function chunks<T>(arr: T[], size: number): T[][] {
  * (after the absent cutoff every student has one). Active students only.
  */
 export async function buildReport(db: SupabaseClient, from: string, to: string, batchId?: string | null): Promise<Report> {
-  let bq = db.from("batches").select("id, name, start_time").order("start_time");
+  let bq = db.from("batches").select("id, name, schedule");
   if (batchId) bq = bq.eq("id", batchId);
   const { data: batchRows } = await bq;
-  const batches = batchRows ?? [];
+  const batches = ((batchRows ?? []) as { id: string; name: string; schedule: Schedule }[])
+    .sort((a, b) => firstStart(a.schedule).localeCompare(firstStart(b.schedule)))
+    .map((b) => ({ id: b.id, name: b.name, timings: formatSchedule(b.schedule) }));
   const batchIds = batches.map((b) => b.id);
 
   type Session = { id: string; batch_id: string; session_date: string };

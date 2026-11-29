@@ -2,8 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { kioskAccount } from "@/lib/auth";
 import { currentQrToken } from "@/lib/qr";
-import { nowIST, toMinutes } from "@/lib/time";
-import { OPENS_BEFORE_MIN } from "@/lib/checkin";
+import { nowIST } from "@/lib/time";
+import { isOpenAt } from "@/lib/checkin";
+import { batchesOnDay, type Schedule } from "@/lib/schedule";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
   const { date, weekday, minutes } = nowIST();
 
   const [{ data: batches }, { data: recent }] = await Promise.all([
-    supabase.from("batches").select("id, name, days, start_time, end_time").eq("active", true).order("start_time"),
+    supabase.from("batches").select("id, name, schedule").eq("active", true),
     supabase
       .from("attendance")
       .select("id, status, checked_in_at, students(name, roll_no), batch_sessions!inner(session_date, batches(name))")
@@ -31,13 +32,8 @@ export async function GET(request: NextRequest) {
       .limit(8),
   ]);
 
-  const openNow = (batches ?? [])
-    .filter(
-      (b) =>
-        (b.days as number[]).includes(weekday) &&
-        minutes >= toMinutes(b.start_time) - OPENS_BEFORE_MIN &&
-        minutes <= toMinutes(b.end_time),
-    )
+  const openNow = batchesOnDay((batches ?? []) as { id: string; name: string; schedule: Schedule }[], weekday)
+    .filter((b) => isOpenAt(b, minutes))
     .map((b) => ({ name: b.name, start_time: b.start_time, end_time: b.end_time }));
 
   const feed = ((recent ?? []) as unknown as {

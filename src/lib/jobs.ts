@@ -1,7 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSession } from "@/lib/checkin";
-import { formatTime, nowIST, toMinutes } from "@/lib/time";
+import { formatTime, nowIST, toMinutes, weekdayOf } from "@/lib/time";
+import { ruleFor, type Schedule } from "@/lib/schedule";
 import { sendAbsentTemplate } from "@/lib/whatsapp";
 
 const MAX_ATTEMPTS = 3;
@@ -33,13 +34,15 @@ export async function markAbsentees(db: SupabaseClient, now = new Date()) {
   const { date, weekday, minutes } = nowIST(now);
   const { data: batches } = await db
     .from("batches")
-    .select("id, start_time, absent_after_min, days")
+    .select("id, schedule, absent_after_min")
     .eq("active", true);
 
   let marked = 0;
   for (const b of batches ?? []) {
-    if (!(b.days as number[]).includes(weekday)) continue;
-    if (minutes < toMinutes(b.start_time) + b.absent_after_min) continue;
+    // Today's timing for this batch (batches can meet at different times on different days).
+    const rule = ruleFor(b.schedule as Schedule, weekday);
+    if (!rule) continue;
+    if (minutes < toMinutes(rule.start_time) + b.absent_after_min) continue;
 
     const session = await getSession(db, b.id, date);
     if (session.status !== "scheduled") continue;
@@ -156,13 +159,13 @@ export async function sendAlerts(db: SupabaseClient, now = new Date()) {
 
     const { data: att } = await db
       .from("attendance")
-      .select("status, students(name), batch_sessions(session_date, batches(name, start_time))")
+      .select("status, students(name), batch_sessions(session_date, batches(name, schedule))")
       .eq("id", a.attendance_id)
       .single();
     const rec = att as unknown as {
       status: string;
       students: { name: string };
-      batch_sessions: { session_date: string; batches: { name: string; start_time: string } };
+      batch_sessions: { session_date: string; batches: { name: string; schedule: Schedule } };
     } | null;
 
     if (!rec || rec.status !== "absent") {
@@ -175,10 +178,13 @@ export async function sendAlerts(db: SupabaseClient, now = new Date()) {
     }
 
     const d = new Date(`${rec.batch_sessions.session_date}T12:00:00Z`);
+    const dayRule = ruleFor(rec.batch_sessions.batches.schedule, weekdayOf(rec.batch_sessions.session_date));
     const res = await sendAbsentTemplate(a.to_phone, {
       institute: s.institute_name,
       student: rec.students.name,
-      batch: `${rec.batch_sessions.batches.name} (${formatTime(rec.batch_sessions.batches.start_time)})`,
+      batch: dayRule
+        ? `${rec.batch_sessions.batches.name} (${formatTime(dayRule.start_time)})`
+        : rec.batch_sessions.batches.name,
       date: d.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }),
       contact: s.contact_phone || s.institute_name,
     });

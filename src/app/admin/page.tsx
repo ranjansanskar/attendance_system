@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { formatTime, todayIST, weekdayOf } from "@/lib/time";
+import { batchesOnDay, type Schedule } from "@/lib/schedule";
 import { ui } from "@/components/ui";
 
 type Batch = {
   id: string;
   name: string;
-  start_time: string;
-  end_time: string;
-  days: number[];
+  schedule: Schedule;
   student_batches: { count: number }[];
 };
 
@@ -22,15 +21,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     supabase.from("students").select("id", { count: "exact", head: true }).eq("active", true),
     supabase
       .from("batches")
-      .select("id, name, start_time, end_time, days, student_batches(count)")
-      .eq("active", true)
-      .order("start_time"),
+      .select("id, name, schedule, student_batches(count)")
+      .eq("active", true),
     supabase.from("batch_sessions").select("batch_id, status, note").eq("session_date", today),
     supabase.from("attendance").select("status, batch_sessions!inner(batch_id, session_date)").eq("batch_sessions.session_date", today),
     supabase.from("students").select("id, face_embeddings(count)").eq("active", true),
   ]);
 
-  const todays = ((batches.data ?? []) as Batch[]).filter((b) => b.days.includes(weekday));
+  const todays = batchesOnDay((batches.data ?? []) as Batch[], weekday);
   const statusByBatch = new Map((sessions.data ?? []).map((s) => [s.batch_id, s]));
   const counts = new Map<string, { present: number; late: number; absent: number }>();
   for (const m of (todayMarks.data ?? []) as unknown as { status: "present" | "late" | "absent"; batch_sessions: { batch_id: string } }[]) {

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatClockIST, formatTime, nowIST, toMinutes, weekdayOf } from "@/lib/time";
+import { batchesOnDay, firstStart, formatSchedule, ruleFor, type Schedule } from "@/lib/schedule";
 import { getFaceSettings } from "@/lib/face";
 import { ui } from "@/components/ui";
 import { markAttendance } from "./actions";
@@ -9,7 +10,7 @@ import { markAttendance } from "./actions";
 export const metadata = { title: "Attendance" };
 export const dynamic = "force-dynamic";
 
-type Batch = { id: string; name: string; days: number[]; start_time: string; end_time: string };
+type Batch = { id: string; name: string; schedule: Schedule };
 type Rec = {
   student_id: string;
   status: "present" | "late" | "absent";
@@ -39,11 +40,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
   const { data: batchRows } = await db
     .from("batches")
-    .select("id, name, days, start_time, end_time")
-    .eq("active", true)
-    .order("start_time");
-  const batches = (batchRows ?? []) as Batch[];
-  const onDay = batches.filter((b) => b.days.includes(weekdayOf(date)));
+    .select("id, name, schedule")
+    .eq("active", true);
+  const batches = ((batchRows ?? []) as Batch[]).sort((a, b) => firstStart(a.schedule).localeCompare(firstStart(b.schedule)));
+  const weekday = weekdayOf(date);
+  const onDay = batchesOnDay(batches, weekday);
 
   // Default: the batch running now, else the next one today, else the first of the day.
   const pickDefault = () => {
@@ -55,6 +56,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     );
   };
   const batch = batches.find((b) => b.id === sp.batch) ?? pickDefault();
+  const rule = batch ? ruleFor(batch.schedule, weekday) : null;
 
   const daysBack = (Date.parse(now.date) - Date.parse(date)) / 86_400_000;
   const canEdit = staff.role === "admin" || daysBack <= 7;
@@ -202,8 +204,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           <select className={ui.input} name="batch" defaultValue={batch?.id}>
             {batches.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.name} · {formatTime(b.start_time)}
-                {b.days.includes(weekdayOf(date)) ? "" : " (not on this day)"}
+                {b.name}
+                {(() => {
+                  const r = ruleFor(b.schedule, weekday);
+                  return r ? ` · ${formatTime(r.start_time)}` : " (not on this day)";
+                })()}
               </option>
             ))}
           </select>
@@ -214,8 +219,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       {!canEdit && <p className={ui.muted}>Teachers can change attendance for the last 7 days only.</p>}
       {batch && (
         <p className={ui.muted}>
-          {batch.name} · {formatTime(batch.start_time)}–{formatTime(batch.end_time)} · {date}. Highlighted rows are worth a
-          look: compare the two photos.
+          {batch.name} ·{" "}
+          {rule ? `${formatTime(rule.start_time)}–${formatTime(rule.end_time)}` : `no class on this weekday (${formatSchedule(batch.schedule)})`}{" "}
+          · {date}. Highlighted rows are worth a look: compare the two photos.
         </p>
       )}
       {content}

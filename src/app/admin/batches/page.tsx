@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
-import { formatDays, formatTime, todayIST } from "@/lib/time";
+import { todayIST } from "@/lib/time";
+import { firstStart, formatSchedule, type Schedule } from "@/lib/schedule";
 import { ui } from "@/components/ui";
 import { BatchForm } from "./batch-form";
 import { SessionForm } from "./session-form";
@@ -10,9 +11,7 @@ type Row = {
   id: string;
   name: string;
   subject: string | null;
-  days: number[];
-  start_time: string;
-  end_time: string;
+  schedule: Schedule;
   active: boolean;
   student_batches: { count: number }[];
 };
@@ -23,9 +22,8 @@ export default async function BatchesPage() {
   const [{ data }, { data: upcoming }] = await Promise.all([
     supabase
       .from("batches")
-      .select("id, name, subject, days, start_time, end_time, active, student_batches(count)")
-      .order("active", { ascending: false })
-      .order("start_time"),
+      .select("id, name, subject, schedule, active, student_batches(count)")
+      .order("name"),
     supabase
       .from("batch_sessions")
       .select("session_date, status, note, batches(name)")
@@ -34,7 +32,9 @@ export default async function BatchesPage() {
       .order("session_date")
       .limit(30),
   ]);
-  const batches = (data ?? []) as unknown as Row[];
+  const batches = ((data ?? []) as unknown as Row[]).sort(
+    (a, b) => Number(b.active) - Number(a.active) || firstStart(a.schedule).localeCompare(firstStart(b.schedule)),
+  );
   const isAdmin = staff.role === "admin";
 
   return (
@@ -50,8 +50,7 @@ export default async function BatchesPage() {
               <thead>
                 <tr>
                   <th className={ui.th}>Name</th>
-                  <th className={ui.th}>Days</th>
-                  <th className={ui.th}>Time</th>
+                  <th className={ui.th}>Timings</th>
                   <th className={ui.th}>Students</th>
                   <th className={ui.th}>Status</th>
                 </tr>
@@ -63,8 +62,7 @@ export default async function BatchesPage() {
                       <Link className="font-medium underline" href={`/admin/batches/${b.id}`}>{b.name}</Link>
                       {b.subject && <span className={`${ui.muted} ml-2`}>{b.subject}</span>}
                     </td>
-                    <td className={ui.td}>{formatDays(b.days)}</td>
-                    <td className={ui.td}>{formatTime(b.start_time)} – {formatTime(b.end_time)}</td>
+                    <td className={ui.td}>{formatSchedule(b.schedule)}</td>
                     <td className={ui.td}>{b.student_batches[0]?.count ?? 0}</td>
                     <td className={ui.td}>{b.active ? "Active" : "Inactive"}</td>
                   </tr>

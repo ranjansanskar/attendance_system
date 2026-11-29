@@ -4,35 +4,55 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { scheduleError } from "@/lib/schedule";
 import type { ActionState } from "@/components/ui";
 
-const time = z.string().regex(/^\d{2}:\d{2}$/, "Use HH:MM");
+const time = z.string().regex(/^\d{2}:\d{2}$/, "Enter start and end times");
+
+const RuleSchema = z.object({
+  days: z.array(z.number().int().min(0).max(6)),
+  start_time: time,
+  end_time: time,
+});
 
 const BatchSchema = z
   .object({
     name: z.string().trim().min(1, "Name is required").max(80),
     subject: z.string().trim().max(80).optional(),
-    days: z.array(z.coerce.number().int().min(0).max(6)).min(1, "Pick at least one day"),
-    start_time: time,
-    end_time: time,
+    schedule: z.array(RuleSchema).min(1, "Add at least one timing").max(7),
     late_after_min: z.coerce.number().int().min(0).max(120),
     absent_after_min: z.coerce.number().int().min(1).max(180),
   })
-  .refine((b) => b.end_time > b.start_time, { message: "End time must be after start time" })
+  .superRefine((b, ctx) => {
+    const err = scheduleError(b.schedule);
+    if (err) ctx.addIssue({ code: z.ZodIssueCode.custom, message: err });
+  })
   .refine((b) => b.absent_after_min >= b.late_after_min, {
     message: "Absent cutoff must be the same as or later than the late cutoff",
   });
 
 function parseBatch(formData: FormData) {
-  return BatchSchema.safeParse({
+  let schedule: unknown = [];
+  try {
+    schedule = JSON.parse(String(formData.get("schedule") ?? "[]"));
+  } catch {
+    // reported by the schema below
+  }
+  const parsed = BatchSchema.safeParse({
     name: formData.get("name"),
     subject: formData.get("subject") || undefined,
-    days: formData.getAll("days"),
-    start_time: formData.get("start_time"),
-    end_time: formData.get("end_time"),
+    schedule,
     late_after_min: formData.get("late_after_min"),
     absent_after_min: formData.get("absent_after_min"),
   });
+  if (parsed.success) {
+    // Store each rule's days in order, rules in weekday order of their first day.
+    parsed.data.schedule = parsed.data.schedule
+      .map((r) => ({ ...r, days: [...r.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)) }))
+      .sort((a, b) => ((a.days[0] + 6) % 7) - ((b.days[0] + 6) % 7));
+  }
+  return parsed;
 }
 
 function dbError(message: string): ActionState {
@@ -68,6 +88,35 @@ export async function setBatchActive(id: string, active: boolean) {
   await supabase.from("batches").update({ active }).eq("id", id);
   revalidatePath("/admin/batches");
   revalidatePath(`/admin/batches/${id}`);
+}
+
+const MergeSchema = z.object({
+  source_id: z.string().uuid("Pick the batch to merge in"),
+  new_name: z.string().trim().max(80).optional(),
+});
+
+/**
+ * Merges another batch into this one (e.g. "XII Accounts B1 (Sun)" into "XII Accounts B1 (Wed/Fri)"):
+ * timings, students and past classes move over, the other batch is deleted. Optionally renames.
+ */
+export async function mergeBatch(targetId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const parsed = MergeSchema.safeParse({
+    source_id: formData.get("source_id"),
+    new_name: formData.get("new_name") || undefined,
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+
+  const { error } = await createAdminClient().rpc("merge_batches", {
+    target_id: targetId,
+    source_id: parsed.data.source_id,
+    new_name: parsed.data.new_name ?? null,
+  });
+  if (error) return dbError(error.message);
+  revalidatePath("/admin/batches");
+  revalidatePath(`/admin/batches/${targetId}`);
+  revalidatePath("/admin");
+  return { ok: "Merged. The other batch's timings, students and past attendance are now part of this batch." };
 }
 
 const SessionSchema = z.object({

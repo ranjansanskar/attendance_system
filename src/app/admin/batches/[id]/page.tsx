@@ -5,14 +5,16 @@ import { formatClockIST, todayIST } from "@/lib/time";
 import { ui } from "@/components/ui";
 import { BatchForm, type BatchValues } from "../batch-form";
 import { SessionForm } from "../session-form";
-import { setBatchActive, setSessionStatus, updateBatch } from "../actions";
+import { mergeBatch, setBatchActive, setSessionStatus, updateBatch } from "../actions";
+import { MergeForm } from "../merge-form";
+import { formatSchedule, type Schedule } from "@/lib/schedule";
 
 export default async function BatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { supabase, staff } = await requireStaff();
   const today = todayIST();
 
-  const [{ data: batch }, { data: members }, { data: sessions }, { data: todayRows }] = await Promise.all([
+  const [{ data: batch }, { data: members }, { data: sessions }, { data: todayRows }, { data: otherBatches }] = await Promise.all([
     supabase.from("batches").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("student_batches")
@@ -30,6 +32,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
       .select("student_id, status, checked_in_at, method, batch_sessions!inner(batch_id, session_date)")
       .eq("batch_sessions.batch_id", id)
       .eq("batch_sessions.session_date", today),
+    supabase.from("batches").select("id, name, schedule").neq("id", id).order("name"),
   ]);
   if (!batch) notFound();
   const todayByStudent = new Map(
@@ -51,6 +54,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         <h1 className={ui.h1}>{batch.name}</h1>
         {!batch.active && <span className="rounded bg-zinc-200 px-2 py-0.5 text-xs dark:bg-zinc-800">Inactive</span>}
       </div>
+      <p className={ui.muted}>{formatSchedule(batch.schedule as Schedule)}</p>
 
       {isAdmin && (
         <section className={ui.card}>
@@ -61,6 +65,17 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
               {batch.active ? "Deactivate batch" : "Reactivate batch"}
             </button>
           </form>
+        </section>
+      )}
+
+      {isAdmin && (otherBatches ?? []).length > 0 && (
+        <section className={ui.card}>
+          <h2 className={`${ui.h2} mb-4`}>Merge another batch into this one</h2>
+          <MergeForm
+            action={mergeBatch.bind(null, id)}
+            others={(otherBatches ?? []).map((b) => ({ id: b.id, name: b.name, timings: formatSchedule(b.schedule as Schedule) }))}
+            suggestedName={batch.name.replace(/\s*\([^)]*\)\s*$/, "")}
+          />
         </section>
       )}
 

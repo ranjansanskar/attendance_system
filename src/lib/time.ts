@@ -56,9 +56,3 @@ export function formatClockIST(iso: string): string {
     .toUpperCase();
 }
 
-export function formatDays(days: number[]): string {
-  if (days.length === 7) return "Every day";
-  return WEEKDAYS.filter((d) => days.includes(d.value))
-    .map((d) => d.short)
-    .join(", ");
-}

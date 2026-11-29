@@ -1,15 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { ui, type ActionState } from "@/components/ui";
 import { WEEKDAYS } from "@/lib/time";
+import type { Schedule } from "@/lib/schedule";
 
 export type BatchValues = {
   name: string;
   subject: string | null;
-  days: number[];
-  start_time: string;
-  end_time: string;
+  schedule: Schedule;
   late_after_min: number;
   absent_after_min: number;
 };
@@ -17,9 +16,7 @@ export type BatchValues = {
 const EMPTY: BatchValues = {
   name: "",
   subject: "",
-  days: [1, 2, 3, 4, 5, 6],
-  start_time: "16:00",
-  end_time: "17:00",
+  schedule: [{ days: [1, 2, 3, 4, 5, 6], start_time: "16:00", end_time: "17:00" }],
   late_after_min: 10,
   absent_after_min: 20,
 };
@@ -34,6 +31,22 @@ export function BatchForm({
   submitLabel: string;
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
+  const [rules, setRules] = useState<Schedule>(() =>
+    initial.schedule.map((r) => ({ ...r, start_time: r.start_time.slice(0, 5), end_time: r.end_time.slice(0, 5) })),
+  );
+
+  const update = (i: number, patch: Partial<Schedule[number]>) =>
+    setRules((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const toggleDay = (i: number, day: number) =>
+    setRules((rs) =>
+      rs.map((r, j) => {
+        if (j === i) return { ...r, days: r.days.includes(day) ? r.days.filter((d) => d !== day) : [...r.days, day] };
+        // A day can belong to only one timing: ticking it here unticks it elsewhere.
+        return r.days.includes(day) && !rs[i].days.includes(day) ? { ...r, days: r.days.filter((d) => d !== day) } : r;
+      }),
+    );
+  const usedDays = new Set(rules.flatMap((r) => r.days));
+
   return (
     <form action={formAction} className="space-y-4">
       {state?.error && <p className={ui.error}>{state.error}</p>}
@@ -41,33 +54,67 @@ export function BatchForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className={ui.label}>Batch name</label>
-          <input className={ui.input} name="name" defaultValue={initial.name} placeholder="Class 10 Physics – 4 PM" required />
+          <input className={ui.input} name="name" defaultValue={initial.name} placeholder="XII Accounts B1" required />
         </div>
         <div>
           <label className={ui.label}>Subject (optional)</label>
           <input className={ui.input} name="subject" defaultValue={initial.subject ?? ""} />
         </div>
       </div>
-      <fieldset>
-        <legend className={ui.label}>Days</legend>
-        <div className="flex flex-wrap gap-2">
-          {WEEKDAYS.map((d) => (
-            <label key={d.value} className="flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700">
-              <input type="checkbox" name="days" value={d.value} defaultChecked={initial.days.includes(d.value)} />
-              {d.short}
-            </label>
-          ))}
-        </div>
+
+      <input type="hidden" name="schedule" value={JSON.stringify(rules)} />
+      <fieldset className="space-y-3">
+        <legend className={ui.label}>Timings</legend>
+        {rules.map((r, i) => (
+          <div key={i} className="space-y-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+            <div className="flex flex-wrap items-center gap-2">
+              {WEEKDAYS.map((d) => (
+                <label
+                  key={d.value}
+                  className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm ${
+                    r.days.includes(d.value)
+                      ? "border-blue-600 bg-blue-50 dark:bg-blue-950"
+                      : "border-zinc-300 dark:border-zinc-700"
+                  }`}
+                >
+                  <input type="checkbox" checked={r.days.includes(d.value)} onChange={() => toggleDay(i, d.value)} />
+                  {d.short}
+                </label>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <label className={ui.label}>Start</label>
+                <input className={ui.input} type="time" value={r.start_time} onChange={(e) => update(i, { start_time: e.target.value })} required />
+              </div>
+              <div>
+                <label className={ui.label}>End</label>
+                <input className={ui.input} type="time" value={r.end_time} onChange={(e) => update(i, { end_time: e.target.value })} required />
+              </div>
+              {rules.length > 1 && (
+                <button type="button" onClick={() => setRules((rs) => rs.filter((_, j) => j !== i))} className="pb-2 text-sm text-red-600 underline">
+                  Remove this timing
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+        {usedDays.size < 7 && (
+          <button
+            type="button"
+            onClick={() => setRules((rs) => [...rs, { days: [], start_time: "09:00", end_time: "10:00" }])}
+            className={ui.buttonSecondary}
+          >
+            + Add timing for other days
+          </button>
+        )}
+        <p className={ui.muted}>
+          Use a second timing when the batch meets at a different time on some days, e.g. Wed &amp; Fri 4:00–5:00 PM and
+          Sun 8:30–9:30 AM. Each day can be in only one timing.
+        </p>
       </fieldset>
+
       <div className="grid gap-4 sm:grid-cols-4">
-        <div>
-          <label className={ui.label}>Start time</label>
-          <input className={ui.input} type="time" name="start_time" defaultValue={initial.start_time.slice(0, 5)} required />
-        </div>
-        <div>
-          <label className={ui.label}>End time</label>
-          <input className={ui.input} type="time" name="end_time" defaultValue={initial.end_time.slice(0, 5)} required />
-        </div>
         <div>
           <label className={ui.label}>Late after (min)</label>
           <input className={ui.input} type="number" min={0} max={120} name="late_after_min" defaultValue={initial.late_after_min} required />
@@ -78,8 +125,8 @@ export function BatchForm({
         </div>
       </div>
       <p className={ui.muted}>
-        Students checking in after the late cutoff are marked Late. When the absent cutoff passes, everyone not checked in is
-        marked Absent and their parent gets a WhatsApp alert.
+        Counted from that day&apos;s start time. Students checking in after the late cutoff are marked Late. When the absent
+        cutoff passes, everyone not checked in is marked Absent and their parent gets a WhatsApp alert.
       </p>
       <button className={ui.button} disabled={pending}>{pending ? "Saving…" : submitLabel}</button>
     </form>

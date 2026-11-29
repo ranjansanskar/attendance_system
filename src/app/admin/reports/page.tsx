@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildReport, parseRange, type Report } from "@/lib/reports";
-import { formatTime, todayIST } from "@/lib/time";
+import { todayIST } from "@/lib/time";
 import { ui } from "@/components/ui";
 
 export const metadata = { title: "Reports" };
@@ -123,7 +123,7 @@ export default async function ReportsPage({
             {report.batches.map((b) => (
               <tr key={b.id}>
                 <td className={ui.td}>
-                  {b.name} <span className={ui.muted}>{formatTime(b.start_time)}</span>
+                  {b.name} <span className={`${ui.muted} block text-xs`}>{b.timings}</span>
                 </td>
                 <td className={`${ui.td} text-right tabular-nums`}>{b.held}</td>
                 <td className={`${ui.td} text-right tabular-nums ${b.pct !== null && b.pct < minPct ? "text-red-600" : ""}`}>

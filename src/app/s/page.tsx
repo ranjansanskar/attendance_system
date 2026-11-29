@@ -3,6 +3,7 @@ import { requireStudent } from "@/lib/student-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatClockIST, formatTime, nowIST } from "@/lib/time";
 import { ui } from "@/components/ui";
+import { batchesOnDay, type Schedule } from "@/lib/schedule";
 import { studentSignOut } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export default async function StudentHome() {
   const [{ data: batchRows }, { data: records }] = await Promise.all([
     db
       .from("student_batches")
-      .select("batches!inner(id, name, days, start_time, end_time, active)")
+      .select("batches!inner(id, name, schedule, active)")
       .eq("student_id", student.id)
       .eq("batches.active", true),
     db
@@ -40,10 +41,10 @@ export default async function StudentHome() {
       .order("created_at", { ascending: false }),
   ]);
 
-  const todays = ((batchRows ?? []) as unknown as { batches: { name: string; days: number[]; start_time: string; end_time: string } }[])
-    .map((r) => r.batches)
-    .filter((b) => b.days.includes(weekday))
-    .sort((a, b) => a.start_time.localeCompare(b.start_time));
+  const todays = batchesOnDay(
+    ((batchRows ?? []) as unknown as { batches: { name: string; schedule: Schedule } }[]).map((r) => r.batches),
+    weekday,
+  );
 
   const recs = (records ?? []) as unknown as Rec[];
   const attended = recs.filter((r) => r.status !== "absent").length;

@@ -256,6 +256,22 @@ How the % is calculated: (present + late) ÷ classes held. A class counts as *he
 (holidays and cancelled classes never count). A student with no record for a held class shows as "not marked" and
 counts as absent. Students added to a batch mid-month are counted from the start of the range.
 
+## Batches with different timings on different days
+
+A batch can have several timings, e.g. **Wed & Fri 4:00–5:00 PM and Sun 8:30–9:30 AM**. Each weekday can be in
+only one timing. Check-in windows, late/absent cutoffs, the kiosks, the teacher panel, WhatsApp messages and reports
+all use that day's timing.
+
+**Setup (order matters):**
+1. Supabase → SQL Editor → run [`supabase/migrations/0006_batch_schedule.sql`](supabase/migrations/0006_batch_schedule.sql)
+   **before** deploying the new code. It copies every batch's current timing into the new format; nothing is lost.
+2. Push the code so Vercel deploys it.
+3. Merge batches that were set up as two: open e.g. *XII Accounts B1 (Wed/Fri)* → **Merge another batch into this
+   one** → choose *XII Accounts B1 (Sun)* → name `XII Accounts B1` → Merge. Timings, students and past attendance
+   move over; the other batch is deleted. Batches that meet on the same weekday can't be merged.
+
+After merging, CSV imports should use the new single name (e.g. `XII Accounts B1`).
+
 ## Project layout
 ```
 supabase/migrations/   SQL schema (run in Supabase SQL editor)
@@ -266,6 +282,7 @@ src/app/admin/today/   teacher attendance panel (override + photo review)
 src/app/admin/alerts/  WhatsApp settings, test message, alert log
 src/lib/jobs.ts        5-minute job: absentees, alerts, selfie clean-up
 src/lib/reports.ts     report calculations; report-export.ts = Excel + PDF
+src/lib/schedule.ts    batch timings per weekday (used everywhere a batch's time matters)
 src/app/s/             student app: login, home, QR scanner
 src/app/api/           check-in (start → complete) and kiosk endpoints
 src/components/face/   face AI in the browser: models, blink detector, selfie + enrollment UIs

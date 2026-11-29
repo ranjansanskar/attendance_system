@@ -7,7 +7,6 @@ import autoTableImport from "jspdf-autotable";
 const autoTable: typeof autoTableImport =
   (autoTableImport as unknown as { default?: typeof autoTableImport }).default ?? autoTableImport;
 import type { Mark, Report } from "@/lib/reports";
-import { formatTime } from "@/lib/time";
 
 export type ExportMeta = { institute: string; batchLabel: string; minPct: number };
 
@@ -69,19 +68,19 @@ export async function reportToXlsx(r: Report, meta: ExportMeta): Promise<Buffer>
 
   // ---- By batch ----
   const b = wb.addWorksheet("By batch");
-  const bh = b.addRow(["Batch", "Start time", "Classes held", "Attendance %"]);
+  const bh = b.addRow(["Batch", "Timings", "Classes held", "Attendance %"]);
   bh.font = { bold: true };
   bh.eachCell((c) => (c.fill = HEAD));
   for (const x of r.batches) {
-    const row = b.addRow([x.name, formatTime(x.start_time), x.held, x.pct === null ? null : x.pct / 100]);
+    const row = b.addRow([x.name, x.timings, x.held, x.pct === null ? null : x.pct / 100]);
     row.getCell(4).numFmt = "0.0%";
   }
-  b.columns.forEach((c, i) => (c.width = [34, 12, 13, 13][i]));
+  b.columns.forEach((c, i) => (c.width = [30, 44, 13, 13][i]));
 
   // ---- Registers ----
   for (const reg of r.registers) {
     const w = wb.addWorksheet(sheetName(reg.batch.name, used), { views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
-    w.addRow([`${reg.batch.name} (${formatTime(reg.batch.start_time)}): P = present, L = late, A = absent, - = not marked`]).font = {
+    w.addRow([`${reg.batch.name} (${reg.batch.timings}): P = present, L = late, A = absent, - = not marked`]).font = {
       bold: true,
     };
     const h = w.addRow(["Roll no", "Name", ...reg.dates.map(shortDate), "Attendance %"]);
@@ -109,7 +108,7 @@ export async function reportToXlsx(r: Report, meta: ExportMeta): Promise<Buffer>
 /** Printable PDF: summary + student table (A4 portrait), then one landscape register page per batch. */
 export function reportToPdf(r: Report, meta: ExportMeta): Buffer {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
-  const ascii = (t: string) => t.replace(/[–—]/g, "-").replace(/[^\x20-\x7E]/g, "");
+  const ascii = (t: string) => t.replace(/[–—]/g, "-").replace(/·/g, "|").replace(/[^\x20-\x7E]/g, "");
 
   doc.setFontSize(15);
   doc.text(ascii(`${meta.institute}: attendance report`), 40, 48);
@@ -154,11 +153,12 @@ export function reportToPdf(r: Report, meta: ExportMeta): Buffer {
     if (reg.dates.length === 0) continue;
     doc.addPage("a4", "landscape");
     doc.setFontSize(12);
-    doc.text(ascii(`${reg.batch.name} (${formatTime(reg.batch.start_time)}): register`), 30, 36);
+    doc.text(ascii(`${reg.batch.name}: register`), 30, 36);
     doc.setFontSize(8);
-    doc.text("P = present, L = late, A = absent, - = not marked", 30, 50);
+    doc.text(ascii(reg.batch.timings), 30, 48);
+    doc.text("P = present, L = late, A = absent, - = not marked", 30, 58);
     autoTable(doc, {
-      startY: 60,
+      startY: 66,
       margin: { left: 30, right: 30 },
       head: [["Name", ...reg.dates.map((d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`), "%"]],
       body: reg.rows.map((row) => [ascii(row.name), ...reg.dates.map((d) => LETTER[row.cells[d]]), pctText(row.pct)]),

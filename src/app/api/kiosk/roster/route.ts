@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { kioskAccount } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { OPENS_BEFORE_MIN } from "@/lib/checkin";
-import { nowIST, toMinutes } from "@/lib/time";
+import { isOpenAt } from "@/lib/checkin";
+import { nowIST } from "@/lib/time";
+import { batchesOnDay, type Schedule } from "@/lib/schedule";
 
 export const dynamic = "force-dynamic";
 
@@ -18,14 +19,10 @@ export async function GET() {
 
   const { data: batches } = await db
     .from("batches")
-    .select("id, name, days, start_time, end_time")
-    .eq("active", true)
-    .order("start_time");
-  const open = (batches ?? []).filter(
-    (b) =>
-      (b.days as number[]).includes(weekday) &&
-      minutes >= toMinutes(b.start_time) - OPENS_BEFORE_MIN &&
-      minutes <= toMinutes(b.end_time),
+    .select("id, name, schedule")
+    .eq("active", true);
+  const open = batchesOnDay((batches ?? []) as { id: string; name: string; schedule: Schedule }[], weekday).filter((b) =>
+    isOpenAt(b, minutes),
   );
   if (open.length === 0) return NextResponse.json({ batches: [] }, { headers: { "Cache-Control": "no-store" } });
 
