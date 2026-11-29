@@ -14,8 +14,8 @@ Stack: Next.js 15 + TypeScript + Tailwind · Supabase (Postgres, Auth, Storage, 
 | 2 | Rotating QR kiosk, student login, device lock, GPS check | **Done**: see setup below |
 | 3 | Face enrollment + selfie/blink verification | **Done**: see setup below |
 | 4 | Kiosk B (no smartphone) + teacher override | **Done**: see setup below |
-| 5 | WhatsApp absent alerts | Next |
-| 6 | Reports + exports | |
+| 5 | WhatsApp absent alerts + selfie clean-up | **Built**: needs Meta approval to switch on |
+| 6 | Reports + exports | Next |
 
 ---
 
@@ -195,6 +195,47 @@ week, look at the match % of genuine check-ins and of the "someone else" test. S
   records the teacher's name. Teachers can correct the last 7 days; admins any past date.
 - **Settings → Logins:** add, remove, or change the password of admins, teachers and kiosk devices.
 
+## Phase 5: setup
+
+### A. Now (before Meta approval): automatic absent marking + selfie clean-up
+1. **Database:** Supabase → SQL Editor → run [`supabase/migrations/0005_alerts.sql`](supabase/migrations/0005_alerts.sql).
+2. **Vercel → Environment Variables:** add `CRON_SECRET` = output of `openssl rand -hex 32`. Push the code to redeploy.
+3. **Start the scheduler:** Supabase → SQL Editor → run (your Vercel address + the same secret):
+   ```sql
+   select setup_attendance_cron('https://YOUR-PROJECT.vercel.app', 'YOUR-CRON-SECRET');
+   ```
+   Check after 5–10 minutes: `select status_code, content from net._http_response order by created desc limit 3;`
+   should show `200` and `{"ok":true,…}`. (When you move to attendance.ranjantutorials.com, run the line again with
+   the new address.)
+4. Admin → **Alerts** → "Absent job last ran …" appears after the first batch cutoff passes.
+
+With alerts OFF (the default), absentees are still marked automatically and each one is logged as "Not sent".
+
+### B. After Meta approves the number and the `student_absent` template
+1. Meta for Developers → your app → **WhatsApp → API Setup**: copy the **Phone number ID**.
+2. Create a **permanent token**: Meta Business Settings → Users → **System users** → Add (Admin) → *Add assets* →
+   your app (full control) → **Generate new token** → permissions `whatsapp_business_messaging` and
+   `whatsapp_business_management`. (The temporary token on the API Setup page expires in 24 hours.)
+3. Vercel → Environment Variables: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` → redeploy.
+4. Admin → **Alerts** → *Send test* to your own number. When it arrives: fill the contact number, tick
+   **Send WhatsApp alerts**, Save.
+5. Optional, for delivered/read ticks: Meta app → WhatsApp → **Configuration → Webhook**: callback URL
+   `https://YOUR-PROJECT.vercel.app/api/whatsapp/webhook`, verify token = any string; put the same string in Vercel as
+   `WHATSAPP_VERIFY_TOKEN`, and the app secret (App settings → Basic) as `WHATSAPP_APP_SECRET`; subscribe to `messages`.
+
+## Phase 5: how it works
+
+- Every 5 minutes Supabase calls `/api/cron/tick`. When a batch's **absent cutoff** (start + "absent after" minutes,
+  default 20) has passed, every student with no check-in is marked **Absent (Auto)**. Each class is processed once.
+- Each absent record (auto, or marked by a teacher before the cutoff) gets **one** WhatsApp alert to the parent,
+  within about 5 minutes. No alert on holidays or cancelled classes, and none for students without recorded consent.
+- If the student turns up late after being marked absent, they're upgraded to **Late**, and an alert not yet sent
+  is cancelled.
+- Failed sends retry up to 3 times (network or rate-limit errors); wrong numbers are not retried. Admin → Alerts shows
+  every alert with its status and error, with a *Retry* button.
+- Once a day the job deletes check-in selfies older than **30 days**.
+- Cost: roughly ₹0.12–0.15 per alert (Meta's utility rate in India; check current pricing).
+
 ## Project layout
 ```
 supabase/migrations/   SQL schema (run in Supabase SQL editor)
@@ -202,6 +243,8 @@ src/app/login/         staff login
 src/app/admin/         dashboard, batches, students, settings
 src/app/kiosk/         rotating QR screen; kiosk/face = no-phone check-in
 src/app/admin/today/   teacher attendance panel (override + photo review)
+src/app/admin/alerts/  WhatsApp settings, test message, alert log
+src/lib/jobs.ts        5-minute job: absentees, alerts, selfie clean-up
 src/app/s/             student app: login, home, QR scanner
 src/app/api/           check-in (start → complete) and kiosk endpoints
 src/components/face/   face AI in the browser: models, blink detector, selfie + enrollment UIs
