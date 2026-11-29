@@ -15,7 +15,7 @@ Stack: Next.js 15 + TypeScript + Tailwind · Supabase (Postgres, Auth, Storage, 
 | 3 | Face enrollment + selfie/blink verification | **Done**: see setup below |
 | 4 | Kiosk B (no smartphone) + teacher override | **Done**: see setup below |
 | 5 | WhatsApp absent alerts + selfie clean-up | **Built**: needs Meta approval to switch on |
-| 6 | Reports + exports | Next |
+| 6 | Reports + exports | **Done** |
 
 ---
 
@@ -236,6 +236,26 @@ With alerts OFF (the default), absentees are still marked automatically and each
 - Once a day the job deletes check-in selfies older than **30 days**.
 - Cost: roughly ₹0.12–0.15 per alert (Meta's utility rate in India; check current pricing).
 
+## Phase 6: reports
+
+No setup needed (no database changes). Push to GitHub to deploy.
+
+- **Admin → Reports** (admins and teachers): choose a date range (*This month* / *Last month* shortcuts), one batch
+  or all, and the "flag below" level (default **75%**).
+  - Overall attendance %, present / late / absent totals.
+  - **Daily attendance** chart (days under the level in amber).
+  - **Below 75%** list, then every student: classes held, present, late, absent, attendance %. Lowest first.
+  - **By batch**: classes held and average attendance.
+- **Download Excel:** *Summary* sheet (one row per student, below-level rows in red, with filters), *By batch*, and
+  a **register sheet per batch** (students × dates with P / L / A, absences in red, late in amber).
+- **Download PDF:** printable summary table, then one landscape **register page per batch**.
+- **Dashboard** now shows today's live present / late / absent / not-yet counts per batch, and how many students
+  still have no registered face.
+
+How the % is calculated: (present + late) ÷ classes held. A class counts as *held* once anyone is marked for it
+(holidays and cancelled classes never count). A student with no record for a held class shows as "not marked" and
+counts as absent. Students added to a batch mid-month are counted from the start of the range.
+
 ## Project layout
 ```
 supabase/migrations/   SQL schema (run in Supabase SQL editor)
@@ -245,6 +265,7 @@ src/app/kiosk/         rotating QR screen; kiosk/face = no-phone check-in
 src/app/admin/today/   teacher attendance panel (override + photo review)
 src/app/admin/alerts/  WhatsApp settings, test message, alert log
 src/lib/jobs.ts        5-minute job: absentees, alerts, selfie clean-up
+src/lib/reports.ts     report calculations; report-export.ts = Excel + PDF
 src/app/s/             student app: login, home, QR scanner
 src/app/api/           check-in (start → complete) and kiosk endpoints
 src/components/face/   face AI in the browser: models, blink detector, selfie + enrollment UIs
