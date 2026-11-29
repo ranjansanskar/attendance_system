@@ -1,9 +1,11 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 export type StaffRole = "admin" | "teacher" | "kiosk";
 
-async function currentAccount() {
+// cache(): the layout and the page both check the login; this makes it one lookup per request, not two.
+const currentAccount = cache(async () => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -15,7 +17,7 @@ async function currentAccount() {
     .eq("id", user.id)
     .maybeSingle<{ id: string; name: string; role: StaffRole }>();
   return { supabase, user, staff };
-}
+});
 
 /**
  * Ensures the visitor is a logged-in admin or teacher; redirects otherwise.
