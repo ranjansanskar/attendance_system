@@ -6,6 +6,7 @@ import { ui } from "@/components/ui";
 import { StudentForm, type StudentValues } from "../student-form";
 import { resetStudentPhone, setStudentActive, updateStudent } from "../actions";
 import { PinPanel } from "../pin-panels";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 type Rec = {
   id: string;
@@ -13,6 +14,8 @@ type Rec = {
   method: string;
   checked_in_at: string | null;
   gps_distance_m: number | null;
+  face_score: number | null;
+  selfie_path: string | null;
   batch_sessions: { session_date: string; batches: { name: string } };
 };
 
@@ -20,7 +23,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const { supabase, staff } = await requireStaff();
 
-  const [{ data: student }, { data: batches }, { data: device }, { data: records }] = await Promise.all([
+  const [{ data: student }, { data: batches }, { data: device }, { data: records }, { count: faceCount }] = await Promise.all([
     supabase
       .from("students")
       .select(
@@ -38,12 +41,29 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
       .maybeSingle(),
     supabase
       .from("attendance")
-      .select("id, status, method, checked_in_at, gps_distance_m, batch_sessions(session_date, batches(name))")
+      .select(
+        "id, status, method, checked_in_at, gps_distance_m, face_score, selfie_path, batch_sessions(session_date, batches(name))",
+      )
       .eq("student_id", id)
       .order("created_at", { ascending: false })
       .limit(30),
+    supabase
+      .from("face_embeddings")
+      .select("id", { count: "exact", head: true })
+      .eq("student_id", id)
+      .eq("source", "enrollment"),
   ]);
   if (!student) notFound();
+
+  // Short-lived links to check-in selfies (private bucket).
+  const selfiePaths = ((records ?? []) as { selfie_path: string | null }[])
+    .map((r) => r.selfie_path)
+    .filter((p): p is string => !!p);
+  const selfieUrls = new Map<string, string>();
+  if (selfiePaths.length) {
+    const { data: signed } = await createAdminClient().storage.from("selfies").createSignedUrls(selfiePaths, 3600);
+    (signed ?? []).forEach((s) => s.path && s.signedUrl && selfieUrls.set(s.path, s.signedUrl));
+  }
 
   const batchIds: string[] = student.student_batches.map((sb: { batch_id: string }) => sb.batch_id);
   const initial: StudentValues = { ...student, batch_ids: batchIds };
@@ -102,6 +122,17 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
               </form>
             )}
           </div>
+          <div className="space-y-2 sm:col-span-2">
+            <h2 className={ui.h2}>Face</h2>
+            <p className={ui.muted}>
+              {faceCount
+                ? `${faceCount} photo${faceCount === 1 ? "" : "s"} registered.${faceCount < 3 ? " Add at least 3 for reliable matching." : ""}`
+                : "No face registered yet."}
+            </p>
+            <Link href={`/admin/students/${id}/face`} className={ui.buttonSecondary}>
+              {faceCount ? "Manage face photos" : "Register face"}
+            </Link>
+          </div>
         </section>
       )}
 
@@ -120,6 +151,8 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
                   <th className={ui.th}>Time</th>
                   <th className={ui.th}>Method</th>
                   <th className={ui.th}>Distance</th>
+                  <th className={ui.th}>Face match</th>
+                  <th className={ui.th}>Selfie</th>
                 </tr>
               </thead>
               <tbody>
@@ -131,6 +164,17 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
                     <td className={ui.td}>{r.checked_in_at ? formatClockIST(r.checked_in_at) : "—"}</td>
                     <td className={ui.td}>{r.method}</td>
                     <td className={ui.td}>{r.gps_distance_m != null ? `${Math.round(r.gps_distance_m)} m` : "—"}</td>
+                    <td className={ui.td}>{r.face_score != null ? `${Math.round(r.face_score * 100)}%` : "—"}</td>
+                    <td className={ui.td}>
+                      {r.selfie_path && selfieUrls.get(r.selfie_path) ? (
+                        <a href={selfieUrls.get(r.selfie_path)} target="_blank" rel="noreferrer">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={selfieUrls.get(r.selfie_path)} alt="Check-in selfie" className="h-12 w-12 rounded object-cover" />
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

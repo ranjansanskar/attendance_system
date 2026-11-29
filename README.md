@@ -12,8 +12,8 @@ Stack: Next.js 15 + TypeScript + Tailwind · Supabase (Postgres, Auth, Storage, 
 | 0 | Accounts, domain, WhatsApp setup | **Your steps below** |
 | 1 | Schema, staff login, batches, students, CSV import, holidays, settings, PWA shell | **Done** |
 | 2 | Rotating QR kiosk, student login, device lock, GPS check | **Done**: see setup below |
-| 3 | Face enrollment + selfie/blink verification | Next |
-| 4 | Kiosk B (no smartphone) + teacher override | |
+| 3 | Face enrollment + selfie/blink verification | **Done**: see setup below |
+| 4 | Kiosk B (no smartphone) + teacher override | Next |
 | 5 | WhatsApp absent alerts | |
 | 6 | Reports + exports | |
 
@@ -143,6 +143,35 @@ the app to the home screen **first** and log in there. If they logged in in Safa
 
 Camera and GPS need HTTPS, so test phones against the Vercel URL, not `http://<laptop-ip>:3000`.
 
+## Phase 3: setup (5 minutes)
+
+1. **Database:** Supabase → SQL Editor → run [`supabase/migrations/0003_face.sql`](supabase/migrations/0003_face.sql).
+   It adds face settings, the private `faces` and `selfies` storage buckets, and the `nearest_faces` function.
+2. `npm install` (copies the face models into `public/models/human`; Vercel does this automatically on deploy).
+3. Push to GitHub so Vercel redeploys.
+
+## Phase 3: how it works
+
+- **Register a face:** Admin → student → *Register face*. Requires the consent form to be recorded. Capture 5 photos
+  (straight, slightly left, slightly right, with glasses, chin down), ideally at the entrance in normal light.
+  A photo is refused if it doesn't match the student's earlier photos, and flagged if it matches **another** student
+  (stops one person being registered twice; *Save anyway* exists for twins).
+- **Live match readout:** while registering, the page shows the live match % against the saved photos. Point it at the
+  student (should be well above the required level) and at someone else (should be well below) to sanity-check.
+- **Check-in:** scan QR → location → **selfie step**: front camera, *blink once*, done (~3–5 s). The phone computes the
+  face embedding; the server compares it with the stored ones and keeps a ~30 KB selfie for review.
+  The QR gives a 2-minute ticket, so a slow selfie doesn't need a new scan.
+- **Learns over time:** very confident matches are added as extra samples (max 5), so haircuts, glasses and lighting
+  changes are handled.
+- **Settings → Face check:** *Only for students with a registered face* (default, for rollout) → switch to
+  *Required for everyone* when all faces are registered. **Match level** starts at 50%.
+- **Review:** a student's page shows the face match % and selfie for each check-in.
+
+**Tune during the pilot:** the 50% default comes from the face library's guidance, not from your students. In the first
+week, look at the match % of genuine check-ins and of the "someone else" test. Set the level comfortably between them.
+
+**Not yet built:** automatic deletion of selfies after 30 days (comes with the scheduled jobs in Phase 5).
+
 ## Project layout
 ```
 supabase/migrations/   SQL schema (run in Supabase SQL editor)
@@ -150,7 +179,8 @@ src/app/login/         staff login
 src/app/admin/         dashboard, batches, students, settings
 src/app/kiosk/         rotating QR screen for the entrance
 src/app/s/             student app: login, home, QR scanner
-src/app/api/           check-in and kiosk endpoints
+src/app/api/           check-in (start → complete) and kiosk endpoints
+src/components/face/   face AI in the browser: models, blink detector, selfie + enrollment UIs
 src/lib/               Supabase clients, auth guards, time (IST), phone + CSV helpers
 public/sw.js           service worker
 ```

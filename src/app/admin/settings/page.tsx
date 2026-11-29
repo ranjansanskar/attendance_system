@@ -5,7 +5,7 @@ import { SettingsForm } from "./settings-form";
 export default async function SettingsPage() {
   const { supabase } = await requireAdmin();
   const [{ data: settings }, { data: staff }] = await Promise.all([
-    supabase.from("app_settings").select("institute_name, latitude, longitude, radius_m").eq("id", 1).single(),
+    supabase.from("app_settings").select("institute_name, latitude, longitude, radius_m, face_mode, face_threshold").eq("id", 1).single(),
     supabase.from("staff").select("id, name, role, phone").order("role").order("name"),
   ]);
 

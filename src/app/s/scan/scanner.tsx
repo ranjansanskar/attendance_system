@@ -4,13 +4,29 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
 import { ui } from "@/components/ui";
+import { SelfieCheck, type SelfieResult } from "@/components/face/selfie-check";
+import { loadHuman } from "@/components/face/human";
 
 type Phase =
   | { kind: "scanning" }
   | { kind: "locating" }
   | { kind: "submitting" }
+  | { kind: "selfie"; ticket: string; batchName: string }
   | { kind: "done"; status: "present" | "late"; batchName: string; time: string; alreadyMarked: boolean }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; retryTicket?: string };
+
+async function post(url: string, body: unknown) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 401) {
+    window.location.href = "/s/login";
+    return new Promise<never>(() => {});
+  }
+  return res.json();
+}
 
 /** Pulls the token out of a scanned QR: either our check-in URL (…/s/scan?t=…) or a bare token. */
 function tokenFrom(text: string): string | null {
@@ -45,6 +61,31 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
     streamRef.current = null;
   }, []);
 
+  // Step 2: finish with (or without) the selfie.
+  const complete = useCallback(async (ticket: string, face?: SelfieResult) => {
+    setPhase({ kind: "submitting" });
+    try {
+      const data = await post("/api/checkin/complete", { ticket, face });
+      if (data.ok) {
+        setPhase({
+          kind: "done",
+          status: data.status,
+          batchName: data.batchName,
+          time: new Date(data.checkedInAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }),
+          alreadyMarked: data.alreadyMarked,
+        });
+        navigator.vibrate?.(200);
+      } else if (data.retryFace) {
+        setPhase({ kind: "error", message: data.error, retryTicket: ticket });
+      } else {
+        setPhase({ kind: "error", message: data.error ?? "Check-in failed." });
+      }
+    } catch {
+      setPhase({ kind: "error", message: "No internet connection. Try again.", retryTicket: ticket });
+    }
+  }, []);
+
+  // Step 1: QR code + location → ticket.
   const submit = useCallback(
     async (token: string) => {
       if (busy.current) return;
@@ -54,39 +95,39 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
       const pos = await getLocation();
       setPhase({ kind: "submitting" });
       try {
-        const res = await fetch("/api/checkin", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            token,
-            lat: pos?.coords.latitude ?? null,
-            lng: pos?.coords.longitude ?? null,
-            accuracy: pos?.coords.accuracy ?? null,
-          }),
+        const data = await post("/api/checkin/start", {
+          token,
+          lat: pos?.coords.latitude ?? null,
+          lng: pos?.coords.longitude ?? null,
+          accuracy: pos?.coords.accuracy ?? null,
         });
-        if (res.status === 401) {
-          window.location.href = "/s/login";
-          return;
-        }
-        const data = await res.json();
-        if (data.ok) {
-          setPhase({
-            kind: "done",
-            status: data.status,
-            batchName: data.batchName,
-            time: new Date(data.checkedInAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }),
-            alreadyMarked: data.alreadyMarked,
-          });
-          navigator.vibrate?.(200);
-        } else {
-          setPhase({ kind: "error", message: data.error ?? "Check-in failed." });
-        }
+        if (!data.ok) return setPhase({ kind: "error", message: data.error ?? "Check-in failed." });
+        if (data.needsFace) setPhase({ kind: "selfie", ticket: data.ticket, batchName: data.batchName });
+        else await complete(data.ticket);
       } catch {
         setPhase({ kind: "error", message: "No internet connection. Try again." });
       }
     },
-    [stopCamera],
+    [stopCamera, complete],
   );
+
+  const onSelfie = useCallback(
+    (r: SelfieResult) => {
+      if (phase.kind === "selfie") complete(phase.ticket, r);
+    },
+    [phase, complete],
+  );
+  const onSelfieError = useCallback(
+    (message: string) => {
+      if (phase.kind === "selfie") setPhase({ kind: "error", message, retryTicket: phase.ticket });
+    },
+    [phase],
+  );
+
+  // Start downloading the face models while the student scans the QR.
+  useEffect(() => {
+    loadHuman().catch(() => {});
+  }, []);
 
   // Opened from a QR link (phone camera app): submit straight away.
   useEffect(() => {
@@ -183,6 +224,17 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
         </div>
       )}
 
+      {phase.kind === "selfie" && (
+        <>
+          <p className="text-center text-zinc-700 dark:text-zinc-300">
+            QR ✓ Location ✓{phase.batchName ? ` · ${phase.batchName}` : ""}
+            <br />
+            <span className="font-medium">Last step: selfie</span>
+          </p>
+          <SelfieCheck key={phase.ticket} onDone={onSelfie} onError={onSelfieError} />
+        </>
+      )}
+
       {phase.kind === "done" && (
         <div className={`${ui.card} py-10 text-center`}>
           <div
@@ -208,7 +260,19 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
             !
           </div>
           <p className="text-zinc-800 dark:text-zinc-200">{phase.message}</p>
-          <button onClick={retry} className={ui.button}>Scan again</button>
+          <div className="flex flex-wrap justify-center gap-3">
+            {phase.retryTicket && (
+              <button
+                onClick={() => setPhase({ kind: "selfie", ticket: phase.retryTicket!, batchName: "" })}
+                className={ui.button}
+              >
+                Try selfie again
+              </button>
+            )}
+            <button onClick={retry} className={phase.retryTicket ? ui.buttonSecondary : ui.button}>
+              Scan QR again
+            </button>
+          </div>
         </div>
       )}
     </main>

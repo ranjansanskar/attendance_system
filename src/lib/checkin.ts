@@ -88,6 +88,7 @@ export async function recordCheckin(
     gpsDistanceM?: number | null;
     faceScore?: number | null;
     selfiePath?: string | null;
+    faceMeta?: Record<string, unknown> | null;
     markedBy?: string | null;
   },
   now = new Date(),
@@ -112,6 +113,7 @@ export async function recordCheckin(
     gps_distance_m: input.gpsDistanceM ?? null,
     face_score: input.faceScore ?? null,
     selfie_path: input.selfiePath ?? null,
+    face_meta: input.faceMeta ?? null,
     marked_by: input.markedBy ?? null,
   };
 

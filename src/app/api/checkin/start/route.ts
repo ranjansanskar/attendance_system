@@ -4,7 +4,9 @@ import { getStudent } from "@/lib/student-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyQrToken } from "@/lib/qr";
 import { distanceMetres } from "@/lib/geo";
-import { recordCheckin } from "@/lib/checkin";
+import { findCurrentBatch } from "@/lib/checkin";
+import { countEnrolled, getFaceSettings } from "@/lib/face";
+import { issueTicket } from "@/lib/checkin-ticket";
 
 const Body = z.object({
   token: z.string().min(1).max(100),
@@ -20,6 +22,10 @@ function fail(error: string, status = 400) {
   return NextResponse.json({ ok: false, error }, { status });
 }
 
+/**
+ * Step 1 of phone check-in: QR code + location + open batch. On success returns a 2-minute ticket
+ * and whether a selfie is needed (step 2: /api/checkin/complete).
+ */
 export async function POST(request: Request) {
   const ctx = await getStudent();
   if (!ctx) return fail("Please log in again.", 401);
@@ -49,6 +55,20 @@ export async function POST(request: Request) {
     }
   }
 
-  const outcome = await recordCheckin(db, { studentId: ctx.student.id, method: "phone", gpsDistanceM });
-  return NextResponse.json(outcome, { status: outcome.ok ? 200 : 400 });
+  // Fail early (before the selfie) if there's no batch to check in to.
+  const current = await findCurrentBatch(db, ctx.student.id);
+  if ("error" in current) return fail(current.error);
+
+  const face = await getFaceSettings(db);
+  const enrolled = face.mode === "off" ? 0 : await countEnrolled(db, ctx.student.id);
+  if (face.mode === "required" && enrolled === 0) {
+    return fail("Your face isn't registered yet. Ask the office to register your face, then check in.");
+  }
+
+  return NextResponse.json({
+    ok: true,
+    ticket: issueTicket(ctx.student.id, ctx.deviceId, gpsDistanceM),
+    needsFace: face.mode !== "off" && enrolled > 0,
+    batchName: current.batch.name,
+  });
 }

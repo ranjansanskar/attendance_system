@@ -4,7 +4,14 @@ import { useActionState } from "react";
 import { ui } from "@/components/ui";
 import { saveSettings } from "./actions";
 
-type Settings = { institute_name: string; latitude: number | null; longitude: number | null; radius_m: number };
+type Settings = {
+  institute_name: string;
+  latitude: number | null;
+  longitude: number | null;
+  radius_m: number;
+  face_mode: "off" | "if_enrolled" | "required";
+  face_threshold: number;
+};
 
 export function SettingsForm({ initial }: { initial: Settings }) {
   const [state, action, pending] = useActionState(saveSettings, undefined);
@@ -33,6 +40,34 @@ export function SettingsForm({ initial }: { initial: Settings }) {
       <p className={ui.muted}>
         To get the coordinates: open Google Maps, long-press the institute&apos;s entrance, and copy the two numbers shown.
         Phone check-ins farther than the radius are rejected (from Phase 2).
+      </p>
+      <div className="grid gap-4 border-t border-zinc-200 pt-4 sm:grid-cols-2 dark:border-zinc-800">
+        <div>
+          <label className={ui.label}>Face check on phone check-in</label>
+          <select className={ui.input} name="face_mode" defaultValue={initial.face_mode}>
+            <option value="if_enrolled">Only for students with a registered face</option>
+            <option value="required">Required for everyone</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+        <div>
+          <label className={ui.label}>Face match level needed (%)</label>
+          <input
+            className={ui.input}
+            name="face_threshold_pct"
+            type="number"
+            min={20}
+            max={95}
+            step={1}
+            defaultValue={Math.round(initial.face_threshold * 100)}
+            required
+          />
+        </div>
+      </div>
+      <p className={ui.muted}>
+        Use “Only for students with a registered face” while you register everyone, then switch to “Required”. The match
+        level starts at 50%. Raise it if strangers ever pass, lower it if genuine students often fail (check the scores on
+        a student&apos;s attendance list).
       </p>
       <button className={ui.button} disabled={pending}>{pending ? "Saving…" : "Save settings"}</button>
     </form>
