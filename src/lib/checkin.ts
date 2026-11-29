@@ -61,8 +61,8 @@ export async function findCurrentBatch(
   return { error: "Today's batches are over." };
 }
 
-/** Finds or creates today's session row for a batch without overwriting a cancellation. */
-async function getSession(db: SupabaseClient, batchId: string, date: string) {
+/** Finds or creates a batch's session row for a date without overwriting a cancellation. */
+export async function getSession(db: SupabaseClient, batchId: string, date: string) {
   await db
     .from("batch_sessions")
     .upsert({ batch_id: batchId, session_date: date }, { onConflict: "batch_id,session_date", ignoreDuplicates: true });
@@ -149,4 +149,50 @@ export async function recordCheckin(
     return { ok: false, error: "Could not save attendance. Try again." };
   }
   return { ok: true, status, batchName: batch.name, checkedInAt, alreadyMarked: false };
+}
+
+/**
+ * Teacher override: set (or clear, with status null) one student's attendance for a batch on a date.
+ * Keeps the original check-in time when changing an existing record. Always logged with the teacher's id.
+ */
+export async function markManually(
+  db: SupabaseClient,
+  input: {
+    batchId: string;
+    date: string;
+    studentId: string;
+    status: "present" | "late" | "absent" | null;
+    staffId: string;
+    note?: string | null;
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const session = await getSession(db, input.batchId, input.date);
+  if (session.status !== "scheduled") {
+    return { ok: false, error: `This class is marked as ${session.status} on ${input.date}. Restore it first.` };
+  }
+
+  if (input.status === null) {
+    const { error } = await db.from("attendance").delete().eq("session_id", session.id).eq("student_id", input.studentId);
+    return error ? { ok: false, error: error.message } : { ok: true };
+  }
+
+  const { data: existing } = await db
+    .from("attendance")
+    .select("id, checked_in_at")
+    .eq("session_id", session.id)
+    .eq("student_id", input.studentId)
+    .maybeSingle();
+
+  const row = {
+    status: input.status,
+    method: "teacher" as const,
+    marked_by: input.staffId,
+    note: input.note ?? null,
+    checked_in_at:
+      input.status === "absent" ? null : (existing?.checked_in_at ?? new Date().toISOString()),
+  };
+  const { error } = existing
+    ? await db.from("attendance").update(row).eq("id", existing.id)
+    : await db.from("attendance").insert({ ...row, session_id: session.id, student_id: input.studentId });
+  return error ? { ok: false, error: error.message } : { ok: true };
 }

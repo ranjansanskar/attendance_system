@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { kioskAccount } from "@/lib/auth";
 import { currentQrToken } from "@/lib/qr";
 import { nowIST, toMinutes } from "@/lib/time";
 import { OPENS_BEFORE_MIN } from "@/lib/checkin";
@@ -11,13 +12,10 @@ export const dynamic = "force-dynamic";
  * so only an institute device can display a valid code.
  */
 export async function GET(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Not logged in" }, { status: 401 });
-  const { data: staff } = await supabase.from("staff").select("id").eq("id", user.id).maybeSingle();
-  if (!staff) return NextResponse.json({ error: "Not staff" }, { status: 403 });
+  const staff = await kioskAccount();
+  if (!staff) return NextResponse.json({ error: "Not logged in" }, { status: 401 });
+  // Kiosk accounts can't read the tables directly (RLS); read with the server key after the role check.
+  const supabase = createAdminClient();
 
   const { token, expiresAt } = currentQrToken();
   const { date, weekday, minutes } = nowIST();

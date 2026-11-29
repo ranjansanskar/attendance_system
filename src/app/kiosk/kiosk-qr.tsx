@@ -110,12 +110,12 @@ export function KioskQr() {
           New code in <span className="font-semibold tabular-nums text-zinc-900">{secondsLeft}s</span> · open the
           Attendance app and tap “Scan QR”
         </p>
-        <button
-          onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}
-          className="text-sm text-zinc-400 underline"
-        >
-          Full screen
-        </button>
+        <div className="flex gap-4 text-sm text-zinc-400">
+          <button onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})} className="underline">
+            Full screen
+          </button>
+          <a href="/kiosk/face" className="underline">Switch to no-phone kiosk</a>
+        </div>
       </section>
 
       <aside className="border-t border-zinc-200 p-6 lg:w-96 lg:border-l lg:border-t-0">

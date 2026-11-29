@@ -13,8 +13,8 @@ Stack: Next.js 15 + TypeScript + Tailwind · Supabase (Postgres, Auth, Storage, 
 | 1 | Schema, staff login, batches, students, CSV import, holidays, settings, PWA shell | **Done** |
 | 2 | Rotating QR kiosk, student login, device lock, GPS check | **Done**: see setup below |
 | 3 | Face enrollment + selfie/blink verification | **Done**: see setup below |
-| 4 | Kiosk B (no smartphone) + teacher override | Next |
-| 5 | WhatsApp absent alerts | |
+| 4 | Kiosk B (no smartphone) + teacher override | **Done**: see setup below |
+| 5 | WhatsApp absent alerts | Next |
 | 6 | Reports + exports | |
 
 ---
@@ -172,12 +172,36 @@ week, look at the match % of genuine check-ins and of the "someone else" test. S
 
 **Not yet built:** automatic deletion of selfies after 30 days (comes with the scheduled jobs in Phase 5).
 
+## Phase 4: setup (5 minutes)
+
+1. **Database:** Supabase → SQL Editor → run [`supabase/migrations/0004_kiosk_role.sql`](supabase/migrations/0004_kiosk_role.sql).
+2. Push to GitHub so Vercel redeploys.
+3. **Kiosk login:** Admin → Settings → *Add a login* → role **Kiosk device** (for example `kiosk@ranjantutorials.com`).
+   Log in with it on the entrance laptop and the spare phone. A kiosk login can only open the kiosk screens, so
+   nothing else is exposed if a student picks up the device.
+4. Teachers: add each teacher in the same place with role **Teacher**. No SQL needed any more.
+
+## Phase 4: how it works
+
+- **Kiosk QR (`/kiosk`)**, on the entrance laptop: unchanged.
+- **No-phone kiosk (`/kiosk/face`)**, on the spare phone: shows the names of students in the batch(es) open right
+  now. The student taps their name (or searches), looks at the camera, blinks, done. The face must match the tapped
+  name, so tapping a friend's name doesn't work. Students already checked in are greyed out. Any student can use it,
+  including phone users whose phone is dead. Students without a registered face can't use it; the teacher marks them.
+- **Attendance (`/admin/today`)**, for teachers and admins: pick a batch and date (defaults to the batch running now).
+  Each student shows their status, method (phone / kiosk / teacher / auto), time, face match % and distance, with
+  their **registered photo next to today's selfie**. Rows with a low face match or doubtful liveness scores are
+  highlighted with *Check photo*. Mark **Present / Late / Absent** (optional reason) or **Clear**; every manual mark
+  records the teacher's name. Teachers can correct the last 7 days; admins any past date.
+- **Settings → Logins:** add, remove, or change the password of admins, teachers and kiosk devices.
+
 ## Project layout
 ```
 supabase/migrations/   SQL schema (run in Supabase SQL editor)
 src/app/login/         staff login
 src/app/admin/         dashboard, batches, students, settings
-src/app/kiosk/         rotating QR screen for the entrance
+src/app/kiosk/         rotating QR screen; kiosk/face = no-phone check-in
+src/app/admin/today/   teacher attendance panel (override + photo review)
 src/app/s/             student app: login, home, QR scanner
 src/app/api/           check-in (start → complete) and kiosk endpoints
 src/components/face/   face AI in the browser: models, blink detector, selfie + enrollment UIs

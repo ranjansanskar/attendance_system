@@ -1,0 +1,253 @@
+import Link from "next/link";
+import { requireStaff } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { formatClockIST, formatTime, nowIST, toMinutes, weekdayOf } from "@/lib/time";
+import { getFaceSettings } from "@/lib/face";
+import { ui } from "@/components/ui";
+import { markAttendance } from "./actions";
+
+export const metadata = { title: "Attendance" };
+export const dynamic = "force-dynamic";
+
+type Batch = { id: string; name: string; days: number[]; start_time: string; end_time: string };
+type Rec = {
+  student_id: string;
+  status: "present" | "late" | "absent";
+  method: "phone" | "kiosk" | "teacher" | "system";
+  checked_in_at: string | null;
+  face_score: number | null;
+  face_meta: { real?: number | null; live?: number | null } | null;
+  gps_distance_m: number | null;
+  selfie_path: string | null;
+  note: string | null;
+  staff: { name: string } | null;
+};
+
+const STATUS_STYLE = {
+  present: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300",
+  late: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
+  absent: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
+} as const;
+const METHOD_LABEL = { phone: "Phone", kiosk: "Kiosk", teacher: "Teacher", system: "Auto" } as const;
+
+export default async function TodayPage({ searchParams }: { searchParams: Promise<{ batch?: string; date?: string }> }) {
+  const sp = await searchParams;
+  const { staff } = await requireStaff();
+  const db = createAdminClient();
+  const now = nowIST();
+  const date = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) && sp.date <= now.date ? sp.date : now.date;
+
+  const { data: batchRows } = await db
+    .from("batches")
+    .select("id, name, days, start_time, end_time")
+    .eq("active", true)
+    .order("start_time");
+  const batches = (batchRows ?? []) as Batch[];
+  const onDay = batches.filter((b) => b.days.includes(weekdayOf(date)));
+
+  // Default: the batch running now, else the next one today, else the first of the day.
+  const pickDefault = () => {
+    if (date !== now.date) return onDay[0];
+    return (
+      onDay.find((b) => now.minutes >= toMinutes(b.start_time) - 15 && now.minutes <= toMinutes(b.end_time)) ??
+      onDay.find((b) => toMinutes(b.start_time) > now.minutes) ??
+      onDay.at(-1)
+    );
+  };
+  const batch = batches.find((b) => b.id === sp.batch) ?? pickDefault();
+
+  const daysBack = (Date.parse(now.date) - Date.parse(date)) / 86_400_000;
+  const canEdit = staff.role === "admin" || daysBack <= 7;
+
+  let content: React.ReactNode = <p className={ui.muted}>No batch on this day.</p>;
+
+  if (batch) {
+    const [{ data: members }, { data: session }, { threshold }] = await Promise.all([
+      db
+        .from("student_batches")
+        .select("students!inner(id, name, roll_no, active, checkin_method)")
+        .eq("batch_id", batch.id)
+        .eq("students.active", true),
+      db.from("batch_sessions").select("id, status, note").eq("batch_id", batch.id).eq("session_date", date).maybeSingle(),
+      getFaceSettings(db),
+    ]);
+    const students = ((members ?? []) as unknown as { students: { id: string; name: string; roll_no: string; checkin_method: string } }[])
+      .map((m) => m.students)
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const { data: recs } = session
+      ? await db
+          .from("attendance")
+          .select("student_id, status, method, checked_in_at, face_score, face_meta, gps_distance_m, selfie_path, note, staff:marked_by(name)")
+          .eq("session_id", session.id)
+      : { data: [] };
+    const byStudent = new Map(((recs ?? []) as unknown as Rec[]).map((r) => [r.student_id, r]));
+
+    // Photos for review: today's selfie next to the student's first registered photo.
+    const { data: refPhotos } = await db
+      .from("face_embeddings")
+      .select("student_id, photo_path, created_at")
+      .in("student_id", students.map((s) => s.id))
+      .eq("source", "enrollment")
+      .order("created_at");
+    const refPath = new Map<string, string>();
+    for (const p of refPhotos ?? []) if (p.photo_path && !refPath.has(p.student_id)) refPath.set(p.student_id, p.photo_path);
+    const selfiePaths = [...byStudent.values()].map((r) => r.selfie_path).filter((p): p is string => !!p);
+    const [selfieSigned, refSigned] = await Promise.all([
+      selfiePaths.length ? db.storage.from("selfies").createSignedUrls(selfiePaths, 3600) : { data: [] },
+      refPath.size ? db.storage.from("faces").createSignedUrls([...refPath.values()], 3600) : { data: [] },
+    ]);
+    const urls = new Map<string, string>();
+    for (const s of [...(selfieSigned.data ?? []), ...(refSigned.data ?? [])]) if (s.path && s.signedUrl) urls.set(s.path, s.signedUrl);
+
+    const counts = { present: 0, late: 0, absent: 0, none: 0 };
+    for (const s of students) {
+      const r = byStudent.get(s.id);
+      counts[r ? r.status : "none"]++;
+    }
+
+    /** Worth a second look: low face match, or the anti-spoof / liveness models doubted it. */
+    const suspicious = (r: Rec) =>
+      (r.face_score != null && r.face_score < threshold + 0.1) ||
+      (r.face_meta?.real != null && r.face_meta.real < 0.5) ||
+      (r.face_meta?.live != null && r.face_meta.live < 0.5);
+
+    const cancelled = session && session.status !== "scheduled";
+
+    content = (
+      <>
+        <div className="flex flex-wrap gap-2 text-sm">
+          <span className={`rounded-full px-3 py-1 ${STATUS_STYLE.present}`}>Present {counts.present}</span>
+          <span className={`rounded-full px-3 py-1 ${STATUS_STYLE.late}`}>Late {counts.late}</span>
+          <span className={`rounded-full px-3 py-1 ${STATUS_STYLE.absent}`}>Absent {counts.absent}</span>
+          <span className="rounded-full bg-zinc-100 px-3 py-1 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+            Not marked {counts.none}
+          </span>
+        </div>
+        {cancelled && (
+          <p className={ui.error}>
+            This class is marked as {session.status} on {date}
+            {session.note ? ` (${session.note})` : ""}. Restore it on the batch page to take attendance.
+          </p>
+        )}
+        <div className="space-y-2">
+          {students.map((s) => {
+            const r = byStudent.get(s.id);
+            const selfie = r?.selfie_path ? urls.get(r.selfie_path) : undefined;
+            const ref = refPath.get(s.id) ? urls.get(refPath.get(s.id)!) : undefined;
+            const flag = r && suspicious(r);
+            return (
+              <div key={s.id} className={`${ui.card} flex flex-wrap items-center gap-4 p-3 ${flag ? "ring-2 ring-amber-400" : ""}`}>
+                <div className="flex gap-1">
+                  <Thumb url={ref} label="Registered" />
+                  <Thumb url={selfie} label="Today" />
+                </div>
+                <div className="min-w-40 flex-1">
+                  <Link href={`/admin/students/${s.id}`} className="font-medium underline">{s.name}</Link>
+                  <span className={`${ui.muted} ml-2`}>#{s.roll_no}</span>
+                  <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+                    {r ? (
+                      <>
+                        <span className={`rounded-full px-2 py-0.5 ${STATUS_STYLE[r.status]}`}>{r.status}</span>
+                        <span className={ui.muted}>
+                          {METHOD_LABEL[r.method]}
+                          {r.checked_in_at ? ` · ${formatClockIST(r.checked_in_at)}` : ""}
+                          {r.face_score != null ? ` · face ${Math.round(r.face_score * 100)}%` : ""}
+                          {r.gps_distance_m != null ? ` · ${Math.round(r.gps_distance_m)} m` : ""}
+                          {r.method === "teacher" && r.staff ? ` · by ${r.staff.name}` : ""}
+                          {r.note ? ` · “${r.note}”` : ""}
+                        </span>
+                        {flag && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Check photo</span>}
+                      </>
+                    ) : (
+                      <span className={ui.muted}>Not marked</span>
+                    )}
+                  </p>
+                </div>
+                {canEdit && !cancelled && (
+                  <form action={markAttendance} className="flex flex-wrap items-center gap-1.5">
+                    <input type="hidden" name="batch_id" value={batch.id} />
+                    <input type="hidden" name="date" value={date} />
+                    <input type="hidden" name="student_id" value={s.id} />
+                    <input name="note" placeholder="Reason (optional)" className={`${ui.input} w-40 py-1.5`} />
+                    <MarkButton status="present" current={r?.status} />
+                    <MarkButton status="late" current={r?.status} />
+                    <MarkButton status="absent" current={r?.status} />
+                    {r && (
+                      <button name="status" value="clear" className="px-2 text-sm text-zinc-500 underline">
+                        Clear
+                      </button>
+                    )}
+                  </form>
+                )}
+              </div>
+            );
+          })}
+          {students.length === 0 && <p className={ui.muted}>No students in this batch.</p>}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <h1 className={ui.h1}>Attendance</h1>
+      <form className="flex flex-wrap items-end gap-3">
+        <div>
+          <label className={ui.label}>Date</label>
+          <input className={ui.input} type="date" name="date" defaultValue={date} max={now.date} />
+        </div>
+        <div>
+          <label className={ui.label}>Batch</label>
+          <select className={ui.input} name="batch" defaultValue={batch?.id}>
+            {batches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name} · {formatTime(b.start_time)}
+                {b.days.includes(weekdayOf(date)) ? "" : " (not on this day)"}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button className={ui.buttonSecondary}>Show</button>
+        <Link href="/admin/today" className="pb-2 text-sm underline">Now</Link>
+      </form>
+      {!canEdit && <p className={ui.muted}>Teachers can change attendance for the last 7 days only.</p>}
+      {batch && (
+        <p className={ui.muted}>
+          {batch.name} · {formatTime(batch.start_time)}–{formatTime(batch.end_time)} · {date}. Highlighted rows are worth a
+          look: compare the two photos.
+        </p>
+      )}
+      {content}
+    </div>
+  );
+}
+
+function Thumb({ url, label }: { url?: string; label: string }) {
+  return url ? (
+    <a href={url} target="_blank" rel="noreferrer" title={label}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt={label} className="h-14 w-14 rounded-lg object-cover" />
+    </a>
+  ) : (
+    <div title={label} className="flex h-14 w-14 items-center justify-center rounded-lg bg-zinc-100 text-[10px] text-zinc-400 dark:bg-zinc-800">
+      {label === "Today" ? "no selfie" : "no photo"}
+    </div>
+  );
+}
+
+function MarkButton({ status, current }: { status: "present" | "late" | "absent"; current?: string }) {
+  const active = current === status;
+  const label = { present: "Present", late: "Late", absent: "Absent" }[status];
+  return (
+    <button
+      name="status"
+      value={status}
+      className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
+        active ? `${STATUS_STYLE[status]} border-transparent` : "border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}

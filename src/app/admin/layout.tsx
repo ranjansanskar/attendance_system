@@ -4,10 +4,12 @@ import { signOut } from "@/app/login/actions";
 
 const NAV = [
   { href: "/admin", label: "Dashboard" },
+  { href: "/admin/today", label: "Attendance" },
   { href: "/admin/batches", label: "Batches" },
   { href: "/admin/students", label: "Students" },
-  { href: "/admin/settings", label: "Settings" },
-  { href: "/kiosk", label: "Open kiosk ↗" },
+  { href: "/admin/settings", label: "Settings", adminOnly: true },
+  { href: "/kiosk", label: "Kiosk: QR ↗" },
+  { href: "/kiosk/face", label: "Kiosk: no phone ↗" },
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -18,7 +20,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <span className="font-semibold text-zinc-900 dark:text-zinc-100">Ranjan Tutorials · Attendance</span>
           <nav className="flex flex-wrap gap-1">
-            {NAV.map((n) => (
+            {NAV.filter((n) => !n.adminOnly || staff.role === "admin").map((n) => (
               <Link
                 key={n.href}
                 href={n.href}
