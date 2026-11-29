@@ -1,6 +1,27 @@
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import { RegisterServiceWorker } from "@/components/register-sw";
 import "./globals.css";
+
+// Fonts are bundled in src/app/fonts (Latin only, SIL Open Font License), so the build never downloads anything.
+const inter = localFont({
+  src: "./fonts/inter-latin-wght-normal.woff2",
+  weight: "100 900",
+  variable: "--font-inter",
+  display: "swap",
+});
+const jakarta = localFont({
+  src: "./fonts/plus-jakarta-sans-latin-wght-normal.woff2",
+  weight: "200 800",
+  variable: "--font-jakarta",
+  display: "swap",
+});
+const caveat = localFont({
+  src: "./fonts/caveat-latin-600-normal.woff2",
+  weight: "600",
+  variable: "--font-caveat",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: { default: "Ranjan Tutorials Attendance", template: "%s · Ranjan Tutorials" },
@@ -14,7 +35,7 @@ export const viewport: Viewport = { themeColor: "#0f2a5c" };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className="font-sans antialiased">
+      <body className={`${inter.variable} ${jakarta.variable} ${caveat.variable} font-sans antialiased`}>
         {children}
         <RegisterServiceWorker />
       </body>
