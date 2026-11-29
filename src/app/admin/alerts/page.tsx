@@ -3,7 +3,7 @@ import { requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { whatsappConfig } from "@/lib/whatsapp";
 import { formatClockIST, nowIST } from "@/lib/time";
-import { ui } from "@/components/ui";
+import { alertChip, alertLabel, ui, type AlertStatus } from "@/components/ui";
 import { retryAlert } from "./actions";
 import { RunNowForm, TestMessageForm, WhatsappSettingsForm } from "./forms";
 
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 type Alert = {
   id: string;
-  status: "queued" | "sending" | "sent" | "delivered" | "read" | "failed" | "skipped";
+  status: AlertStatus;
   to_phone: string;
   error: string | null;
   attempts: number;
@@ -20,25 +20,6 @@ type Alert = {
   sent_at: string | null;
   students: { id: string; name: string; roll_no: string };
   attendance: { batch_sessions: { session_date: string; batches: { name: string } } } | null;
-};
-
-const STYLE: Record<Alert["status"], string> = {
-  queued: "bg-zinc-100 text-zinc-700",
-  sending: "bg-blue-100 text-blue-800",
-  sent: "bg-green-100 text-green-800",
-  delivered: "bg-green-100 text-green-800",
-  read: "bg-green-200 text-green-900",
-  failed: "bg-red-100 text-red-800",
-  skipped: "bg-amber-100 text-amber-800",
-};
-const LABEL: Record<Alert["status"], string> = {
-  queued: "Waiting",
-  sending: "Sending",
-  sent: "Sent ✓",
-  delivered: "Delivered ✓✓",
-  read: "Read ✓✓",
-  failed: "Failed",
-  skipped: "Not sent",
 };
 
 export default async function AlertsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
@@ -102,7 +83,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
           <h2 className={ui.h2}>Log</h2>
           <span className={ui.muted}>
             {Object.entries(counts)
-              .map(([k, v]) => `${LABEL[k as Alert["status"]]} ${v}`)
+              .map(([k, v]) => `${alertLabel[k as AlertStatus]} ${v}`)
               .join(" · ") || "No alerts"}
           </span>
           <span className="ml-auto flex gap-2 text-sm">
@@ -141,7 +122,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                     <td className={ui.td}>{a.attendance?.batch_sessions.batches.name ?? "—"}</td>
                     <td className={ui.td}>{a.to_phone}</td>
                     <td className={ui.td}>
-                      <span className={`rounded-full px-2 py-0.5 text-xs ${STYLE[a.status]}`}>{LABEL[a.status]}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-xs ${alertChip[a.status]}`}>{alertLabel[a.status]}</span>
                       {a.error && <span className="mt-1 block max-w-xs text-xs text-zinc-500">{a.error}</span>}
                     </td>
                     <td className={ui.td}>

@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
-import { formatTime, todayIST, weekdayOf } from "@/lib/time";
+import { formatTime, nowIST, toMinutes, todayIST, weekdayOf } from "@/lib/time";
+import { isOpenAt } from "@/lib/checkin";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
 import { ui } from "@/components/ui";
+import { DayTimeline, type TimelineBatch } from "./day-timeline";
 
 type Batch = {
   id: string;
@@ -40,6 +42,23 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     (s) => !s.face_embeddings[0]?.count,
   ).length;
 
+  const nowMin = nowIST().minutes;
+  const timeline: TimelineBatch[] = todays.map((b) => {
+    const s = statusByBatch.get(b.id);
+    const c = counts.get(b.id) ?? { present: 0, late: 0, absent: 0 };
+    const off = s && s.status !== "scheduled";
+    return {
+      id: b.id,
+      name: b.name,
+      start_time: b.start_time,
+      end_time: b.end_time,
+      ...c,
+      total: b.student_batches[0]?.count ?? 0,
+      state: off ? "off" : isOpenAt(b, nowMin) ? "live" : nowMin > toMinutes(b.end_time) ? "done" : "upcoming",
+      offLabel: off ? (s.status === "holiday" ? "Holiday" : "Cancelled") : undefined,
+    };
+  });
+
   return (
     <div className="space-y-6">
       {error === "admin-only" && <p className={ui.error}>Only admins can do that.</p>}
@@ -63,6 +82,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         {todays.length === 0 ? (
           <p className={ui.muted}>No batches scheduled today.</p>
         ) : (
+          <div className="space-y-5">
+          <DayTimeline batches={timeline} nowMinutes={nowMin} />
           <div className="overflow-x-auto">
             <table className={ui.table}>
               <thead>
@@ -101,6 +122,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 })}
               </tbody>
             </table>
+          </div>
           </div>
         )}
       </section>

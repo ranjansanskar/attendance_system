@@ -34,4 +34,25 @@ export const statusSymbol = { present: "✓", late: "◷", absent: "✕" } as co
 export const statusLabel = { present: "Present", late: "Late", absent: "Absent" } as const;
 export const chipBase = "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold";
 
+// WhatsApp absent-alert status (alerts.status). Shared by the Alerts and Attendance pages.
+export type AlertStatus = "queued" | "sending" | "sent" | "delivered" | "read" | "failed" | "skipped";
+export const alertChip: Record<AlertStatus, string> = {
+  queued: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+  sending: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200",
+  sent: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200",
+  delivered: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300",
+  read: "bg-green-200 text-green-900 dark:bg-green-900 dark:text-green-100",
+  failed: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
+  skipped: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
+};
+export const alertLabel: Record<AlertStatus, string> = {
+  queued: "Waiting",
+  sending: "Sending",
+  sent: "Sent ✓",
+  delivered: "Delivered ✓✓",
+  read: "Read ✓✓",
+  failed: "Failed",
+  skipped: "Not sent",
+};
+
 export type ActionState = { error?: string; ok?: string } | undefined;

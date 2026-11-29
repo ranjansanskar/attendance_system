@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { formatClockIST, formatTime, nowIST, toMinutes, weekdayOf } from "@/lib/time";
 import { batchesOnDay, firstStart, formatSchedule, ruleFor, type Schedule } from "@/lib/schedule";
 import { getFaceSettings } from "@/lib/face";
-import { ui } from "@/components/ui";
+import { alertChip, alertLabel, ui, type AlertStatus } from "@/components/ui";
 import { markAttendance } from "./actions";
 
 export const metadata = { title: "Attendance" };
@@ -22,7 +22,11 @@ type Rec = {
   selfie_path: string | null;
   note: string | null;
   staff: { name: string } | null;
+  // One alert per attendance row (alerts.attendance_id is unique), so PostgREST may return an object or a list.
+  alerts: AlertRow | AlertRow[] | null;
 };
+type AlertRow = { status: AlertStatus; error: string | null };
+const alertOf = (r?: Rec) => (r ? (Array.isArray(r.alerts) ? r.alerts[0] : r.alerts) ?? null : null);
 
 const STATUS_STYLE = {
   present: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300",
@@ -80,7 +84,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     const { data: recs } = session
       ? await db
           .from("attendance")
-          .select("student_id, status, method, checked_in_at, face_score, face_meta, gps_distance_m, selfie_path, note, staff:marked_by(name)")
+          .select("student_id, status, method, checked_in_at, face_score, face_meta, gps_distance_m, selfie_path, note, staff:marked_by(name), alerts(status, error)")
           .eq("session_id", session.id)
       : { data: [] };
     const byStudent = new Map(((recs ?? []) as unknown as Rec[]).map((r) => [r.student_id, r]));
@@ -103,10 +107,15 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     for (const s of [...(selfieSigned.data ?? []), ...(refSigned.data ?? [])]) if (s.path && s.signedUrl) urls.set(s.path, s.signedUrl);
 
     const counts = { present: 0, late: 0, absent: 0, none: 0 };
+    const alertCounts = new Map<AlertStatus, number>();
     for (const s of students) {
       const r = byStudent.get(s.id);
       counts[r ? r.status : "none"]++;
+      const a = r?.status === "absent" ? alertOf(r) : null;
+      if (a) alertCounts.set(a.status, (alertCounts.get(a.status) ?? 0) + 1);
     }
+    const ALERT_ORDER: AlertStatus[] = ["read", "delivered", "sent", "sending", "queued", "failed", "skipped"];
+    const alertSummary = ALERT_ORDER.filter((k) => alertCounts.has(k)).map((k) => `${alertCounts.get(k)} ${alertLabel[k].replace(/ ✓+$/, "").toLowerCase()}`);
 
     /** Worth a second look: low face match, or the anti-spoof / liveness models doubted it. */
     const suspicious = (r: Rec) =>
@@ -126,6 +135,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             Not marked {counts.none}
           </span>
         </div>
+        {alertSummary.length > 0 && (
+          <p className={ui.muted}>
+            Parent WhatsApp: {alertSummary.join(" · ")}.{" "}
+            <Link href="/admin/alerts" className="font-semibold text-blue-600 underline dark:text-blue-300">Alert log</Link>
+          </p>
+        )}
         {cancelled && (
           <p className={ui.error}>
             This class is marked as {session.status} on {date}
@@ -160,6 +175,19 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                           {r.note ? ` · “${r.note}”` : ""}
                         </span>
                         {flag && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Check photo</span>}
+                        {(() => {
+                          const a = r.status === "absent" ? alertOf(r) : null;
+                          if (!a) return null;
+                          return (
+                            <span
+                              title={a.error ?? undefined}
+                              className={`rounded-full px-2 py-0.5 text-xs font-semibold ${alertChip[a.status]}`}
+                            >
+                              WhatsApp: {alertLabel[a.status]}
+                              {a.error && (a.status === "failed" || a.status === "skipped") ? ` (${a.error})` : ""}
+                            </span>
+                          );
+                        })()}
                       </>
                     ) : (
                       <span className={ui.muted}>Not marked</span>

@@ -6,6 +6,7 @@ import { readTicket } from "@/lib/checkin-ticket";
 import { recordCheckin } from "@/lib/checkin";
 import { bestMatch, decodeJpeg, getFaceSettings, isValidEmbedding, loadEmbeddings, maybeLearn } from "@/lib/face";
 import { nowIST } from "@/lib/time";
+import { attendanceStreak } from "@/lib/streak";
 
 const Body = z.object({
   ticket: z.string().min(1).max(2000),
@@ -88,5 +89,8 @@ export async function POST(request: Request) {
     await db.storage.from("selfies").remove([selfiePath]);
   }
 
-  return NextResponse.json(outcome, { status: outcome.ok ? 200 : 400 });
+  if (!outcome.ok) return NextResponse.json(outcome, { status: 400 });
+  // Extras for the success screen: classes in a row, and whether the face was actually checked.
+  const streak = await attendanceStreak(db, ctx.student.id).catch(() => null);
+  return NextResponse.json({ ...outcome, streak, faceChecked: needsFace });
 }

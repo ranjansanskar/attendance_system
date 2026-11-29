@@ -5,6 +5,7 @@ import { formatClockIST, formatTime, nowIST } from "@/lib/time";
 import { chipBase, statusChip, statusLabel, statusSymbol, ui } from "@/components/ui";
 import { Logo } from "@/components/logo";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
+import { attendanceStreak } from "@/lib/streak";
 import { studentSignOut } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ export default async function StudentHome() {
   const { date, weekday } = nowIST();
   const monthStart = `${date.slice(0, 7)}-01`;
 
-  const [{ data: batchRows }, { data: records }] = await Promise.all([
+  const [{ data: batchRows }, { data: records }, streak] = await Promise.all([
     db
       .from("student_batches")
       .select("batches!inner(id, name, schedule, active)")
@@ -38,6 +39,7 @@ export default async function StudentHome() {
       .eq("student_id", student.id)
       .gte("batch_sessions.session_date", monthStart)
       .order("created_at", { ascending: false }),
+    attendanceStreak(db, student.id),
   ]);
 
   const todays = batchesOnDay(
@@ -130,6 +132,22 @@ export default async function StudentHome() {
           </ul>
         )}
       </section>
+
+      {streak > 0 && (
+        <section className="flex items-center gap-4 rounded-2xl bg-amber-50 p-4 shadow-[0_0_0_1px_rgb(250_141_3/0.25)] dark:bg-amber-950">
+          <span className="font-display flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-2xl font-extrabold text-blue-900 tabular-nums">
+            {streak}
+          </span>
+          <span>
+            <span className="block font-bold text-zinc-900 dark:text-zinc-100">
+              {streak === 1 ? "class attended" : "classes in a row"}
+            </span>
+            <span className="block text-sm text-amber-800 dark:text-amber-200">
+              {streak >= 10 ? "Brilliant. Keep it going!" : "Don't miss the next one to keep it going."}
+            </span>
+          </span>
+        </section>
+      )}
 
       <section className={ui.card}>
         <div className="mb-3 flex items-baseline justify-between">

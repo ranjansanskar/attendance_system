@@ -12,7 +12,15 @@ type Phase =
   | { kind: "locating" }
   | { kind: "submitting" }
   | { kind: "selfie"; ticket: string; batchName: string }
-  | { kind: "done"; status: "present" | "late"; batchName: string; time: string; alreadyMarked: boolean }
+  | {
+      kind: "done";
+      status: "present" | "late";
+      batchName: string;
+      time: string;
+      alreadyMarked: boolean;
+      streak: number | null;
+      faceChecked: boolean;
+    }
   | { kind: "error"; message: string; retryTicket?: string };
 
 async function post(url: string, body: unknown) {
@@ -73,6 +81,8 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
           batchName: data.batchName,
           time: new Date(data.checkedInAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }),
           alreadyMarked: data.alreadyMarked,
+          streak: typeof data.streak === "number" ? data.streak : null,
+          faceChecked: !!data.faceChecked,
         });
         navigator.vibrate?.(200);
       } else if (data.retryFace) {
@@ -276,11 +286,18 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
           <p className="mt-2 text-zinc-600 dark:text-zinc-300">
             {phase.batchName} · <span className="font-semibold text-zinc-900 dark:text-zinc-100">{phase.time}</span>
           </p>
-          {!phase.alreadyMarked && (
-            <p className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-green-700 shadow-[0_0_0_1px_rgb(15_42_92/0.08)] dark:bg-zinc-900 dark:text-green-400">
-              ✓ QR, location and face matched
-            </p>
-          )}
+          <div className="mt-5 flex flex-col items-center gap-2">
+            {!phase.alreadyMarked && (
+              <p className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-green-700 shadow-[0_0_0_1px_rgb(15_42_92/0.08)] dark:bg-zinc-900 dark:text-green-400">
+                ✓ {phase.faceChecked ? "QR, location and face matched" : "QR and location matched"}
+              </p>
+            )}
+            {phase.streak !== null && phase.streak >= 2 && (
+              <p className="inline-flex items-center gap-2 rounded-full bg-amber-100 px-3 py-1.5 text-sm font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                {phase.streak} classes in a row
+              </p>
+            )}
+          </div>
           <Link href="/s" className={`${ui.button} mt-8 w-full py-3.5 text-base`}>Done</Link>
         </div>
       )}
