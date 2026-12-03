@@ -7,11 +7,12 @@ import { safeEqual, sign } from "@/lib/crypto";
  */
 const TICKET_TTL_MS = 2 * 60_000;
 
-type Ticket = { sid: string; did: string; gps: number | null; exp: number };
+/** bid: the batch the scanned QR was for (null = the student's current batch). */
+type Ticket = { sid: string; did: string; gps: number | null; bid: string | null; exp: number };
 
-export function issueTicket(studentId: string, deviceId: string, gpsDistanceM: number | null): string {
+export function issueTicket(studentId: string, deviceId: string, gpsDistanceM: number | null, batchId: string | null = null): string {
   const body = Buffer.from(
-    JSON.stringify({ sid: studentId, did: deviceId, gps: gpsDistanceM, exp: Date.now() + TICKET_TTL_MS } satisfies Ticket),
+    JSON.stringify({ sid: studentId, did: deviceId, gps: gpsDistanceM, bid: batchId, exp: Date.now() + TICKET_TTL_MS } satisfies Ticket),
   ).toString("base64url");
   return `${body}.${sign("ticket", body)}`;
 }
@@ -23,7 +24,7 @@ export function readTicket(ticket: string, studentId: string, deviceId: string):
   try {
     const t = JSON.parse(Buffer.from(body, "base64url").toString()) as Ticket;
     if (t.sid !== studentId || t.did !== deviceId || Date.now() > t.exp) return null;
-    return t;
+    return { ...t, bid: t.bid ?? null };
   } catch {
     return null;
   }

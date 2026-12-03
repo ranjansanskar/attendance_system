@@ -34,7 +34,8 @@ export async function POST(request: Request) {
   if (!parsed.success) return fail("Invalid request.");
   const { token, lat, lng, accuracy } = parsed.data;
 
-  if (!verifyQrToken(token)) {
+  const qr = verifyQrToken(token);
+  if (!qr) {
     return fail("This QR code has expired. Scan the code on the screen again.");
   }
 
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
   }
 
   // Fail early (before the selfie) if there's no batch to check in to.
-  const current = await findCurrentBatch(db, ctx.student.id);
+  const current = await findCurrentBatch(db, ctx.student.id, new Date(), qr.batchId);
   if ("error" in current) return fail(current.error);
 
   const face = await getFaceSettings(db);
@@ -67,7 +68,7 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     ok: true,
-    ticket: issueTicket(ctx.student.id, ctx.deviceId, gpsDistanceM),
+    ticket: issueTicket(ctx.student.id, ctx.deviceId, gpsDistanceM, qr.batchId),
     needsFace: face.mode !== "off" && enrolled > 0,
     batchName: current.batch.name,
   });

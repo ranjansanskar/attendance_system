@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { kioskAccount } from "@/lib/auth";
 import { currentQrToken } from "@/lib/qr";
-import { nowIST } from "@/lib/time";
+import { nowIST, toMinutes } from "@/lib/time";
 import { isOpenAt } from "@/lib/checkin";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
 
@@ -11,14 +11,15 @@ export const dynamic = "force-dynamic";
 /**
  * Current QR code for the entrance kiosk + live check-in feed. Staff login required,
  * so only an institute device can display a valid code.
+ *
+ * Every open batch gets its own code. `?batch=<id>` picks which one to show (the kiosk's batch buttons);
+ * without it, or if that batch has closed, the batch starting closest to now is shown.
  */
 export async function GET(request: NextRequest) {
   const staff = await kioskAccount();
   if (!staff) return NextResponse.json({ error: "Not logged in" }, { status: 401 });
   // Kiosk accounts can't read the tables directly (RLS); read with the server key after the role check.
   const supabase = createAdminClient();
-
-  const { token, expiresAt } = currentQrToken();
   const { date, weekday, minutes } = nowIST();
 
   const [{ data: batches }, { data: recent }] = await Promise.all([
@@ -32,9 +33,45 @@ export async function GET(request: NextRequest) {
       .limit(8),
   ]);
 
-  const openNow = batchesOnDay((batches ?? []) as { id: string; name: string; schedule: Schedule }[], weekday)
+  const open = batchesOnDay((batches ?? []) as { id: string; name: string; schedule: Schedule }[], weekday)
     .filter((b) => isOpenAt(b, minutes))
-    .map((b) => ({ name: b.name, start_time: b.start_time, end_time: b.end_time }));
+    .sort((a, b) => Math.abs(toMinutes(a.start_time) - minutes) - Math.abs(toMinutes(b.start_time) - minutes));
+  const ids = open.map((b) => b.id);
+
+  // Counter per open batch: active students enrolled, and how many are in (present or late) today.
+  const [{ data: members }, { data: marks }] = ids.length
+    ? await Promise.all([
+        supabase.from("student_batches").select("batch_id, students!inner(active)").in("batch_id", ids).eq("students.active", true),
+        supabase
+          .from("attendance")
+          .select("status, batch_sessions!inner(batch_id, session_date)")
+          .eq("batch_sessions.session_date", date)
+          .in("batch_sessions.batch_id", ids)
+          .in("status", ["present", "late"]),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const total = new Map<string, number>();
+  for (const m of (members ?? []) as { batch_id: string }[]) total.set(m.batch_id, (total.get(m.batch_id) ?? 0) + 1);
+  const inCount = new Map<string, number>();
+  for (const a of (marks ?? []) as unknown as { batch_sessions: { batch_id: string } }[]) {
+    inCount.set(a.batch_sessions.batch_id, (inCount.get(a.batch_sessions.batch_id) ?? 0) + 1);
+  }
+
+  const asked = request.nextUrl.searchParams.get("batch");
+  const selected = open.find((b) => b.id === asked) ?? open[0] ?? null;
+  // One batch open: still a batch code, so a student of another batch can't use it by mistake.
+  const { token, expiresAt } = currentQrToken(selected?.id ?? null);
+
+  const openNow = open
+    .map((b) => ({
+      id: b.id,
+      name: b.name,
+      start_time: b.start_time,
+      end_time: b.end_time,
+      checkedIn: inCount.get(b.id) ?? 0,
+      total: total.get(b.id) ?? 0,
+    }))
+    .sort((a, b) => a.start_time.localeCompare(b.start_time));
 
   const feed = ((recent ?? []) as unknown as {
     id: string;
@@ -56,6 +93,7 @@ export async function GET(request: NextRequest) {
       url: `${request.nextUrl.origin}/s/scan?t=${encodeURIComponent(token)}`,
       expiresAt,
       serverNow: Date.now(),
+      selectedBatchId: selected?.id ?? null,
       openNow,
       recent: feed,
     },

@@ -77,6 +77,7 @@ export async function POST(request: Request) {
     studentId: ctx.student.id,
     method: "phone",
     gpsDistanceM: t.gps,
+    batchId: t.bid,
     faceScore,
     selfiePath,
     faceMeta,

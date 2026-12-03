@@ -5,7 +5,8 @@ import { SelfieCheck, type SelfieResult } from "@/components/face/selfie-check";
 import { loadHuman } from "@/components/face/human";
 import { Logo } from "@/components/logo";
 
-type Student = { id: string; name: string; roll_no: string; faceRegistered: boolean; marked: string | null };
+/** batchId: the batch the name was tapped under, so overlapping batches mark the right one. */
+type Student = { id: string; name: string; roll_no: string; faceRegistered: boolean; marked: string | null; batchId?: string };
 type Batch = { id: string; name: string; start_time: string; cancelled: boolean; students: Student[] };
 
 type Phase =
@@ -93,7 +94,7 @@ export function KioskFace() {
         const res = await fetch("/api/kiosk/checkin", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ student_id: student.id, face: r }),
+          body: JSON.stringify({ student_id: student.id, batch_id: student.batchId ?? null, face: r }),
         });
         const data = await res.json();
         if (data.ok) {
@@ -176,7 +177,7 @@ export function KioskFace() {
                           <button
                             key={s.id}
                             disabled={done || b.cancelled || !s.faceRegistered}
-                            onClick={() => setPhase({ kind: "face", student: s })}
+                            onClick={() => setPhase({ kind: "face", student: { ...s, batchId: b.id } })}
                             className="rounded-xl border-2 border-zinc-200 bg-white px-3 py-4 text-left text-lg font-semibold enabled:hover:border-blue-500 enabled:active:bg-blue-50 disabled:bg-zinc-50 disabled:text-zinc-400"
                           >
                             {s.name}

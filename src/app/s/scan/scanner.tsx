@@ -42,7 +42,7 @@ function tokenFrom(text: string): string | null {
     const url = new URL(text);
     return url.pathname === "/s/scan" ? url.searchParams.get("t") : null;
   } catch {
-    return /^[0-9a-z]+\.[\w-]{22}$/.test(text) ? text : null;
+    return /^[0-9a-z]+\.(?:[0-9a-f-]{36}\.)?[\w-]{22}$/.test(text) ? text : null;
   }
 }
 

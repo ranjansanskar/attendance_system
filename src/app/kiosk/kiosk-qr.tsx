@@ -11,7 +11,8 @@ type Feed = {
   url: string;
   expiresAt: number;
   serverNow: number;
-  openNow: { name: string; start_time: string; end_time: string }[];
+  selectedBatchId: string | null;
+  openNow: { id: string; name: string; start_time: string; end_time: string; checkedIn: number; total: number }[];
   recent: { id: string; name: string; roll_no: string; status: string; checked_in_at: string; batch: string }[];
 };
 
@@ -32,6 +33,9 @@ function hhmm(t: string) {
 /**
  * Full-screen rotating QR. Fetches a new code exactly when the current one expires (every 15 s),
  * so the kiosk makes ~4 requests a minute.
+ *
+ * Each open batch has its own code. When batches overlap, students tap their batch and the code switches
+ * to it at once; the choice stays until someone taps another batch or that batch closes.
  */
 export function KioskQr() {
   const [feed, setFeed] = useState<Feed | null>(null);
@@ -40,24 +44,32 @@ export function KioskQr() {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const offset = useRef(0); // server clock − local clock
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const chosen = useRef<string | null>(null); // batch tapped on screen
+  const requestNo = useRef(0); // drops a slow response that a newer request has replaced
 
   const load = useCallback(async () => {
     clearTimeout(timer.current);
+    const mine = ++requestNo.current;
     try {
-      const res = await fetch("/api/kiosk/qr", { cache: "no-store" });
+      const q = chosen.current ? `?batch=${encodeURIComponent(chosen.current)}` : "";
+      const res = await fetch(`/api/kiosk/qr${q}`, { cache: "no-store" });
+      if (mine !== requestNo.current) return;
       if (res.status === 401 || res.status === 403) {
         setError("Logged out. Log in again as staff to show the QR code.");
         return;
       }
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as Feed;
+      const svg = await QRCode.toString(data.url, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+      if (mine !== requestNo.current) return;
       offset.current = data.serverNow - Date.now();
       setFeed(data);
-      setQrSvg(await QRCode.toString(data.url, { type: "svg", margin: 1, errorCorrectionLevel: "M" }));
+      setQrSvg(svg);
       setError("");
       const wait = Math.max(500, data.expiresAt - (Date.now() + offset.current) + 300);
       timer.current = setTimeout(load, wait);
     } catch {
+      if (mine !== requestNo.current) return;
       setError("No internet connection. Retrying…");
       timer.current = setTimeout(load, 3000);
     }
@@ -67,6 +79,13 @@ export function KioskQr() {
     load();
     return () => clearTimeout(timer.current);
   }, [load]);
+
+  const pick = (id: string) => {
+    if (id === feed?.selectedBatchId) return;
+    chosen.current = id;
+    setQrSvg(""); // never leave the previous batch's code on screen while the new one loads
+    load();
+  };
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -94,6 +113,9 @@ export function KioskQr() {
 
   const ring = 2 * Math.PI * 47; // circumference of the countdown ring (r = 47 in a 100×100 box)
   const progress = Math.min(1, secondsLeft / QR_SECONDS);
+  const open = feed?.openNow ?? [];
+  const selected = open.find((b) => b.id === feed?.selectedBatchId) ?? null;
+  const several = open.length > 1;
 
   return (
     <main className="bg-chalkboard relative flex min-h-dvh flex-col overflow-hidden text-white lg:flex-row">
@@ -105,23 +127,75 @@ export function KioskQr() {
 
       <section className="relative flex flex-col gap-6 p-6 lg:w-96 lg:p-10">
         <Logo width={200} className="self-start" />
-        <div>
-          <p className="text-sm font-semibold tracking-[0.12em] text-amber-300 uppercase">
-            {feed?.openNow.length ? "Now checking in" : "Check-in"}
-          </p>
-          {feed?.openNow.length ? (
-            feed.openNow.map((b) => (
-              <div key={b.name} className="mt-2">
-                <p className="font-display text-4xl leading-tight font-extrabold tracking-tight">{b.name}</p>
-                <p className="mt-1 text-lg text-blue-100">
-                  {hhmm(b.start_time)} – {hhmm(b.end_time)}
-                </p>
-              </div>
-            ))
-          ) : (
+        {open.length === 0 && (
+          <div>
+            <p className="text-sm font-semibold tracking-[0.12em] text-amber-300 uppercase">Check-in</p>
             <p className="font-display mt-2 text-3xl leading-tight font-extrabold">No batch is open right now</p>
-          )}
-        </div>
+          </div>
+        )}
+
+        {open.length === 1 && (
+          <div className="space-y-5">
+            <div>
+              <p className="text-sm font-semibold tracking-[0.12em] text-amber-300 uppercase">Now checking in</p>
+              <p className="font-display mt-2 text-4xl leading-tight font-extrabold tracking-tight">{open[0].name}</p>
+              <p className="mt-1 text-lg text-blue-100">
+                {hhmm(open[0].start_time)} – {hhmm(open[0].end_time)}
+              </p>
+            </div>
+            <Counter checkedIn={open[0].checkedIn} total={open[0].total} big />
+          </div>
+        )}
+
+        {several && (
+          <div className="space-y-3">
+            <div>
+              <p className="text-sm font-semibold tracking-[0.12em] text-amber-300 uppercase">{open.length} batches now</p>
+              <p className="font-display mt-1 text-2xl font-extrabold">Tap your batch</p>
+            </div>
+            <ul className="space-y-2">
+              {open.map((b) => {
+                const on = b.id === selected?.id;
+                return (
+                  <li key={b.id}>
+                    <button
+                      onClick={() => pick(b.id)}
+                      aria-pressed={on}
+                      className={`w-full rounded-2xl px-4 py-3.5 text-left transition ${
+                        on
+                          ? "bg-amber-500 text-blue-950 shadow-[0_10px_24px_-10px_rgb(250_141_3/0.7)]"
+                          : "border border-white/15 bg-white/[0.06] text-white hover:bg-white/10"
+                      }`}
+                    >
+                      <span className="flex items-start justify-between gap-3">
+                        <span className="min-w-0">
+                          <span className="font-display block truncate text-xl leading-tight font-extrabold">{b.name}</span>
+                          <span className={`block text-sm ${on ? "text-blue-950/80" : "text-blue-100"}`}>
+                            {hhmm(b.start_time)} – {hhmm(b.end_time)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="font-display block text-xl font-extrabold tabular-nums">
+                            {b.checkedIn}/{b.total}
+                          </span>
+                          <span className={`block text-xs font-semibold ${on ? "text-blue-950/80" : "text-blue-200"}`}>
+                            {on ? "QR showing" : "checked in"}
+                          </span>
+                        </span>
+                      </span>
+                      <span className={`mt-2.5 block h-1.5 overflow-hidden rounded-full ${on ? "bg-blue-950/20" : "bg-white/15"}`}>
+                        <span
+                          className={`block h-full rounded-full ${on ? "bg-blue-950" : "bg-green-400"}`}
+                          style={{ width: `${b.total ? Math.min(100, (b.checkedIn / b.total) * 100) : 0}%` }}
+                        />
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
         <div className="mt-auto hidden flex-col gap-2 text-sm lg:flex">
           <button
             onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}
@@ -137,6 +211,11 @@ export function KioskQr() {
           aria-hidden="true"
           className="absolute h-[640px] w-[640px] max-w-[140vw] rounded-full bg-[radial-gradient(circle,rgb(250_141_3/0.22)_0%,rgb(250_141_3/0.06)_45%,rgb(250_141_3/0)_70%)]"
         />
+        {several && selected && (
+          <p className="relative rounded-full bg-amber-500 px-5 py-2 text-lg font-bold text-blue-950" aria-live="polite">
+            QR for {selected.name}
+          </p>
+        )}
         <div className="relative aspect-square w-full max-w-[min(66vh,500px)]">
           <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
             <circle cx="50" cy="50" r="47" fill="none" stroke="rgb(255 255 255 / 0.12)" strokeWidth="1.6" />
@@ -157,7 +236,7 @@ export function KioskQr() {
             {qrSvg ? (
               <div
                 role="img"
-                aria-label="Check-in QR code. It changes every 15 seconds."
+                aria-label={`Check-in QR code${selected ? ` for ${selected.name}` : ""}. It changes every 15 seconds.`}
                 className="h-full w-full [&>svg]:h-full [&>svg]:w-full"
                 dangerouslySetInnerHTML={{ __html: qrSvg }}
               />
@@ -226,5 +305,21 @@ export function KioskQr() {
         </a>
       </aside>
     </main>
+  );
+}
+
+function Counter({ checkedIn, total, big = false }: { checkedIn: number; total: number; big?: boolean }) {
+  const pct = total ? Math.min(100, (checkedIn / total) * 100) : 0;
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-5">
+      <p className="flex items-baseline gap-2.5">
+        <span className={`font-display leading-none font-extrabold tabular-nums ${big ? "text-6xl" : "text-3xl"}`}>{checkedIn}</span>
+        <span className="text-xl text-blue-100">of {total} checked in</span>
+      </p>
+      <span className="mt-4 block h-2.5 overflow-hidden rounded-full bg-white/15">
+        <span className="block h-full rounded-full bg-green-400" style={{ width: `${pct}%` }} />
+      </span>
+      <p className="mt-2.5 text-sm text-blue-100">{Math.max(0, total - checkedIn)} not in yet</p>
+    </div>
   );
 }

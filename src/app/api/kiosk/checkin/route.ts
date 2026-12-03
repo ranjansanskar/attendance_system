@@ -8,6 +8,8 @@ import { nowIST } from "@/lib/time";
 
 const Body = z.object({
   student_id: z.string().uuid(),
+  /** The batch the name was tapped under (several batches can be open at once). */
+  batch_id: z.string().uuid().nullable().optional(),
   face: z.object({
     embedding: z.array(z.number()),
     selfie: z.string().max(600_000),
@@ -61,6 +63,7 @@ export async function POST(request: Request) {
   const outcome = await recordCheckin(db, {
     studentId: student.id,
     method: "kiosk",
+    batchId: parsed.data.batch_id ?? null,
     faceScore: score,
     selfiePath,
     faceMeta: { blink: true, real: face.real ?? null, live: face.live ?? null },

@@ -27,12 +27,14 @@ export type CheckinOutcome =
 
 /**
  * The batch this student can check in to right now (window: start − 15 min … end), or an explanation.
- * If two batches overlap, the one starting soonest wins.
+ * With `batchId` (from a batch-specific QR), only that batch is accepted: the student must belong to it
+ * and it must be open. Without it, if two of the student's batches overlap, the one starting soonest wins.
  */
 export async function findCurrentBatch(
   db: SupabaseClient,
   studentId: string,
   now = new Date(),
+  batchId: string | null = null,
 ): Promise<{ batch: Batch; date: string; minutes: number } | { error: string }> {
   const { date, weekday, minutes } = nowIST(now);
   const { data } = await db
@@ -46,9 +48,22 @@ export async function findCurrentBatch(
     weekday,
   );
 
-  if (todays.length === 0) return { error: "You have no batch today." };
-
   const open = todays.filter((b) => isOpenAt(b, minutes));
+
+  if (batchId) {
+    const chosen = open.find((b) => b.id === batchId);
+    if (chosen) return { batch: chosen, date, minutes };
+    const { data: qrBatch } = await db.from("batches").select("name").eq("id", batchId).maybeSingle();
+    const name = qrBatch?.name ?? "another batch";
+    const isMine = todays.some((b) => b.id === batchId);
+    return {
+      error: isMine
+        ? `Check-in for ${name} isn't open right now.`
+        : `This QR code is for ${name}, and you're not in that batch. Tap your own batch on the kiosk screen, then scan again.`,
+    };
+  }
+
+  if (todays.length === 0) return { error: "You have no batch today." };
   if (open.length > 0) {
     open.sort((a, b) => Math.abs(toMinutes(a.start_time) - minutes) - Math.abs(toMinutes(b.start_time) - minutes));
     return { batch: open[0], date, minutes };
@@ -95,10 +110,12 @@ export async function recordCheckin(
     selfiePath?: string | null;
     faceMeta?: Record<string, unknown> | null;
     markedBy?: string | null;
+    /** From a batch-specific QR: check in to this batch only. */
+    batchId?: string | null;
   },
   now = new Date(),
 ): Promise<CheckinOutcome> {
-  const current = await findCurrentBatch(db, input.studentId, now);
+  const current = await findCurrentBatch(db, input.studentId, now, input.batchId ?? null);
   if ("error" in current) return { ok: false, error: current.error };
   const { batch, date, minutes } = current;
 
