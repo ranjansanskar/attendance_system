@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
-import { normalizePhone } from "@/lib/phone";
+import { defaultPinFromPhone, normalizePhone } from "@/lib/phone";
 import { parseCsv } from "@/lib/csv";
 import { generatePin, hashPin } from "@/lib/crypto";
 import type { ActionState } from "@/components/ui";
@@ -42,6 +42,12 @@ function parseStudent(formData: FormData) {
   });
 }
 
+/** Default PIN fields for a new student: the first 6 digits of the parent's phone (see defaultPinFromPhone). */
+async function defaultPinFields(parentPhone: string) {
+  const pin = defaultPinFromPhone(parentPhone);
+  return pin ? { pin_hash: await hashPin(pin), pin_set_at: new Date().toISOString() } : {};
+}
+
 function dbError(message: string): ActionState {
   if (message.includes("students_roll_no_key")) return { error: "Another student already has that roll number." };
   return { error: message };
@@ -67,7 +73,7 @@ export async function createStudent(_prev: ActionState, formData: FormData): Pro
 
   const { data, error } = await supabase
     .from("students")
-    .insert({ ...fields, consent_at: consent ? new Date().toISOString() : null })
+    .insert({ ...fields, consent_at: consent ? new Date().toISOString() : null, ...(await defaultPinFields(fields.parent_phone)) })
     .select("id")
     .single();
   if (error) return dbError(error.message);
@@ -167,7 +173,7 @@ export async function generateMissingPins(_prev: BulkPinResult): Promise<BulkPin
 
 /**
  * Bulk import / update from CSV. Header row required. Columns (any order):
- * roll_no, name, parent_phone, parent_name, student_phone, batches (names separated by ";"), checkin_method (phone|kiosk)
+ * roll_no, name, parent_phone, parent_name, student_phone, batches (names separated by ";"), checkin_method (phone|kiosk), consent (yes|no)
  * Existing students (same roll_no) are updated.
  */
 export async function importStudents(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -193,6 +199,8 @@ export async function importStudents(_prev: ActionState, formData: FormData): Pr
   const errors: string[] = [];
   const valid: { record: Record<string, string | null>; batchIds: string[] | null }[] = [];
   const seen = new Set<string>();
+  const hasConsent = col("consent") !== -1;
+  const now = new Date().toISOString();
 
   rows.slice(1).forEach((r, i) => {
     const line = i + 2;
@@ -212,6 +220,14 @@ export async function importStudents(_prev: ActionState, formData: FormData): Pr
     const method = (get("checkin_method") || "phone").toLowerCase();
     if (method !== "phone" && method !== "kiosk") return errors.push(`Line ${line}: checkin_method must be phone or kiosk.`);
 
+    let consent_at: string | null = null;
+    if (hasConsent) {
+      const raw = get("consent").trim().toLowerCase();
+      if (raw === "yes" || raw === "true" || raw === "1" || raw === "y") consent_at = now;
+      else if (raw === "" || raw === "no" || raw === "false" || raw === "0" || raw === "n") consent_at = null;
+      else return errors.push(`Line ${line}: consent must be yes or no.`);
+    }
+
     let batchIds: string[] | null = null; // null = column absent, leave batches unchanged
     if (col("batches") !== -1) {
       const names = get("batches").split(/[;|]/).map((s) => s.trim()).filter(Boolean);
@@ -228,6 +244,7 @@ export async function importStudents(_prev: ActionState, formData: FormData): Pr
         parent_name: get("parent_name") || null,
         student_phone,
         checkin_method: method,
+        ...(hasConsent ? { consent_at } : {}),
       },
       batchIds,
     });
@@ -235,11 +252,27 @@ export async function importStudents(_prev: ActionState, formData: FormData): Pr
 
   if (valid.length === 0) return { error: `Nothing imported.\n${errors.join("\n")}` };
 
+  // Students new to the system get the default PIN (parent's phone, first 6 digits). Existing students keep theirs.
+  const { data: existingRows } = await supabase
+    .from("students")
+    .select("roll_no")
+    .in("roll_no", valid.map((v) => v.record.roll_no!));
+  const existingRolls = new Set((existingRows ?? []).map((r) => r.roll_no));
+
   const { data: saved, error } = await supabase
     .from("students")
     .upsert(valid.map((v) => v.record), { onConflict: "roll_no" })
     .select("id, roll_no");
   if (error) return { error: error.message };
+
+  let defaultPins = 0;
+  for (const v of valid) {
+    if (existingRolls.has(v.record.roll_no!)) continue;
+    const fields = await defaultPinFields(v.record.parent_phone!);
+    if (!("pin_hash" in fields)) continue;
+    const { error: pinErr } = await supabase.from("students").update(fields).eq("roll_no", v.record.roll_no!).is("pin_hash", null);
+    if (!pinErr) defaultPins++;
+  }
 
   const idByRoll = new Map((saved ?? []).map((s) => [s.roll_no, s.id]));
   for (const v of valid) {
@@ -252,6 +285,8 @@ export async function importStudents(_prev: ActionState, formData: FormData): Pr
 
   revalidatePath("/admin/students");
   revalidatePath("/admin/batches");
-  const summary = `Imported or updated ${valid.length} student${valid.length === 1 ? "" : "s"}.`;
+  const summary =
+    `Imported or updated ${valid.length} student${valid.length === 1 ? "" : "s"}.` +
+    (defaultPins ? ` ${defaultPins} new student${defaultPins === 1 ? "" : "s"} got the default PIN (first 6 digits of the parent's phone).` : "");
   return errors.length ? { ok: summary, error: `Skipped:\n${errors.join("\n")}` } : { ok: summary };
 }

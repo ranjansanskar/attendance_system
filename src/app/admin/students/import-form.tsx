@@ -16,7 +16,7 @@ export function ImportForm() {
       {state?.error && <p className={`${ui.error} whitespace-pre-line`}>{state.error}</p>}
       <p className={ui.muted}>
         Upload a CSV (from Excel: File → Save As → CSV) or paste it below. Required columns: roll_no, name, parent_phone.
-        Optional: parent_name, student_phone, batches (separate several with ;), checkin_method (phone or kiosk). Existing
+        Optional: parent_name, student_phone, batches (separate several with ;), checkin_method (phone or kiosk), consent (yes or no). Existing
         roll numbers are updated.
       </p>
       <input type="file" name="file" accept=".csv,text/csv" className="text-sm" />

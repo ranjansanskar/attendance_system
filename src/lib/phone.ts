@@ -14,3 +14,15 @@ export function normalizePhone(input: string): string | null {
   else return null;
   return /^\+[1-9]\d{7,14}$/.test(e164) ? e164 : null;
 }
+
+/**
+ * Default PIN for a newly registered student: the first 6 digits of the parent's mobile number, without the
+ * country code. "+919876543210" → "987654". Indian numbers drop the 91; other numbers use the digits after
+ * their "+" (the country code can't be told apart reliably). Returns null if there aren't 6 digits.
+ */
+export function defaultPinFromPhone(e164: string): string | null {
+  const digits = e164.replace(/[^\d]/g, "");
+  const national = e164.startsWith("+91") && digits.length === 12 ? digits.slice(2) : digits;
+  const pin = national.slice(0, 6);
+  return /^\d{6}$/.test(pin) ? pin : null;
+}

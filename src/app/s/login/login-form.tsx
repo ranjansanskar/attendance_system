@@ -14,7 +14,10 @@ export function StudentLoginForm() {
         <input className={`${ui.input} text-base`} id="roll_no" name="roll_no" autoComplete="username" required />
       </div>
       <div>
-        <label className={ui.label} htmlFor="pin">PIN (from the office)</label>
+        <label className={ui.label} htmlFor="pin">PIN</label>
+        <p className={`${ui.muted} -mt-1 mb-1.5 text-xs`}>
+          New students: first 6 digits of your parent&apos;s mobile number, unless the office gave you a different PIN.
+        </p>
         <input
           className={`${ui.input} text-base tracking-widest`}
           id="pin"
