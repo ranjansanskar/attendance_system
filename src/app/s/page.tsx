@@ -298,7 +298,7 @@ export default async function StudentHome() {
       {extras.length > 0 && (
         <section className={ui.card}>
           <div className="mb-2 flex items-baseline justify-between">
-            <h2 className={ui.h2}>Extra classes</h2>
+            <h2 className={ui.h2}>Additional classes</h2>
             <span className="font-display text-xl font-extrabold text-blue-600 dark:text-blue-300">{extraCount}</span>
           </div>
           <p className={`${ui.muted} mb-2 text-xs`}>Classes you attended in another batch this month. They don&apos;t change your %.</p>

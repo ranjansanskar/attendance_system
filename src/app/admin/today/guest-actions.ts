@@ -8,7 +8,7 @@ import { getSession } from "@/lib/checkin";
 import { todayIST } from "@/lib/time";
 
 /**
- * Guests: a student attending another batch's class as an extra class. Only a teacher of the visiting batch
+ * Guests: a student attending another batch's class as an additional class. Only a teacher of the visiting batch
  * (or an admin) can add, mark, approve or reject a guest. Guest records never affect any batch's counts.
  */
 
@@ -74,7 +74,7 @@ export async function removeGuest(formData: FormData) {
   refresh();
 }
 
-/** Teacher marks an added guest present (e.g. no phone). Counted at once as an extra class. */
+/** Teacher marks an added guest present (e.g. no phone). Counted at once as an additional class. */
 export async function markGuestPresent(formData: FormData) {
   const { staff } = await requireStaff();
   const p = z

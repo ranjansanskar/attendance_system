@@ -288,9 +288,9 @@ and the kiosks work for all batches as before.
 Teacher accounts are added in **Settings** with the role *teacher*. When two batches are merged, the teachers of
 both stay on the merged batch.
 
-## Guests: attending another batch's class (extra class)
+## Guests: attending another batch's class (additional class)
 
-A teacher can send a student to another batch's class, e.g. to cover a backlog. It always counts as an **extra
+A teacher can send a student to another batch's class, e.g. to cover a backlog. It always counts as an **additional
 class**: it never replaces the student's own class. If they miss their own class they are still marked absent and
 their parents get the WhatsApp alert.
 
@@ -300,7 +300,7 @@ their parents get the WhatsApp alert.
   approval. A teacher of that batch (or an admin) approves or rejects it on the Dashboard or the Attendance page.
   Adding the student as a guest afterwards also approves it.
 - Guest visits are left out of every batch's counts, percentages and kiosk counters (shown as "+N guests"), and appear
-  as **Extra classes** on the student's page, their phone and in Reports (Excel/PDF too).
+  as **Additional classes** on the student's page, their phone and in Reports (Excel/PDF too).
 
 **Setup:** Supabase → SQL Editor → run [`supabase/migrations/0008_guest_attendance.sql`](supabase/migrations/0008_guest_attendance.sql)
 **before** deploying the new code.

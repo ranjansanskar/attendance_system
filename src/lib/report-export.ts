@@ -45,7 +45,7 @@ export async function reportToXlsx(r: Report, meta: ExportMeta): Promise<Buffer>
     color: { argb: "FF6B7280" },
   };
   s.addRow([]);
-  const header = s.addRow(["Roll no", "Name", "Batches", "Classes held", "Present", "Late", "Absent", "Not marked", "Attendance %", "Extra classes"]);
+  const header = s.addRow(["Roll no", "Name", "Batches", "Classes held", "Present", "Late", "Absent", "Not marked", "Attendance %", "Additional classes"]);
   header.font = { bold: true };
   header.eachCell((c) => (c.fill = HEAD));
   for (const st of [...r.students].sort((a, b) => a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }))) {
@@ -127,7 +127,7 @@ export function reportToPdf(r: Report, meta: ExportMeta): Buffer {
   const students = [...r.students].sort((a, b) => a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }));
   autoTable(doc, {
     startY: 110,
-    head: [["Roll no", "Name", "Batches", "Held", "P", "L", "A", "N/M", "%", "Extra"]],
+    head: [["Roll no", "Name", "Batches", "Held", "P", "L", "A", "N/M", "%", "Addl. classes"]],
     body: students.map((s) => [
       ascii(s.roll_no),
       ascii(s.name),

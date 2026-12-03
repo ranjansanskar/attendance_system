@@ -16,7 +16,7 @@ type Rec = {
   gps_distance_m: number | null;
   face_score: number | null;
   selfie_path: string | null;
-  /** Set for a guest visit to another batch (extra class); null for the student's own batches. */
+  /** Set for a guest visit to another batch (additional class); null for the student's own batches. */
   guest_status: "approved" | "pending" | "rejected" | null;
   batch_sessions: { session_date: string; batches: { name: string } };
 };
@@ -188,7 +188,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
                                 : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
                           }`}
                         >
-                          {r.guest_status === "approved" ? "Extra class" : r.guest_status === "pending" ? "Extra · waiting approval" : "Extra · not approved"}
+                          {r.guest_status === "approved" ? "Additional class" : r.guest_status === "pending" ? "Additional · waiting approval" : "Additional · not approved"}
                         </span>
                       )}
                     </td>

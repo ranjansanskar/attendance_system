@@ -22,7 +22,7 @@ export function isOpenAt(b: { start_time: string; end_time: string }, minutes: n
 }
 
 /**
- * A guest is a student checking in to another batch's class as an extra class.
+ * A guest is a student checking in to another batch's class as an additional class.
  * approved = a teacher added them first; pending = not added, so a teacher or admin must approve it.
  */
 export type GuestStatus = "approved" | "pending";

@@ -23,7 +23,7 @@ type Phase =
       streak: number | null;
       faceChecked: boolean;
       faceNotRegistered: boolean;
-      /** null = own batch; approved = extra class counted; pending = waiting for a teacher; rejected = not counted. */
+      /** null = own batch; approved = additional class counted; pending = waiting for a teacher; rejected = not counted. */
       guest: "approved" | "pending" | "rejected" | null;
     }
   | { kind: "error"; message: string; retryTicket?: string };
@@ -268,7 +268,7 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
           </p>
           <ul className="space-y-1.5 text-sm text-zinc-700 dark:text-zinc-300">
             <li>• A teacher of this batch has to <b>approve</b> it before it shows on your record.</li>
-            <li>• It counts as an <b>extra class</b>. It doesn&apos;t replace your own class: if you miss that, you&apos;re still marked absent.</li>
+            <li>• It counts as an <b>additional class</b>. It doesn&apos;t replace your own class: if you miss that, you&apos;re still marked absent.</li>
           </ul>
           <p className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
             Came for your own class? Go back, tap <b>your batch</b> on the kiosk screen and scan again.
@@ -347,10 +347,10 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
           {phase.guest && (
             <p className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
               {phase.guest === "pending"
-                ? "A teacher of this batch will check it. Once approved, it shows on your record as an extra class."
+                ? "A teacher of this batch will check it. Once approved, it shows on your record as an additional class."
                 : phase.guest === "rejected"
                   ? "A teacher didn't approve this guest check-in, so it isn't on your record."
-                  : "This counts as an extra class. Your own classes still need their own check-in."}
+                  : "This counts as an additional class. Your own classes still need their own check-in."}
             </p>
           )}
           <div className="mt-5 flex flex-col items-center gap-2">

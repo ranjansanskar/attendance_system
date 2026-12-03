@@ -24,7 +24,7 @@ type Rec = {
   note: string | null;
   staff: { name: string } | null;
   id: string;
-  /** Set when this student is a guest (extra class) here; null for the batch's own students. */
+  /** Set when this student is a guest (additional class) here; null for the batch's own students. */
   guest_status: "approved" | "pending" | "rejected" | null;
   students: { name: string; roll_no: string } | null;
   // One alert per attendance row (alerts.attendance_id is unique), so PostgREST may return an object or a list.
@@ -102,7 +102,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       : { data: [] };
     const byStudent = new Map(((recs ?? []) as unknown as Rec[]).map((r) => [r.student_id, r]));
 
-    // Guests (extra class): added by a teacher in advance, and/or checked in to this class.
+    // Guests (additional class): added by a teacher in advance, and/or checked in to this class.
     const memberIds = new Set(students.map((s) => s.id));
     const [{ data: invitedRows }, { data: allStudents }] = await Promise.all([
       db.from("batch_guests").select("id, student_id, students(name, roll_no)").eq("batch_id", batch.id).eq("session_date", date),
@@ -252,7 +252,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
         <section className={`${ui.card} space-y-4`}>
           <div>
-            <h2 className={ui.h2}>Guests · extra class</h2>
+            <h2 className={ui.h2}>Guests · additional class</h2>
             <p className={`${ui.muted} mt-1`}>
               Students from other batches attending this class. Guests you add are counted when they check in; anyone
               else who checks in here waits for your approval. Guest visits never change any batch&apos;s attendance

@@ -48,7 +48,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       .from("attendance")
       .select("status, batch_sessions!inner(batch_id, session_date)")
       .eq("batch_sessions.session_date", today)
-      .is("guest_status", null), // guests are extra classes, not part of a batch's count
+      .is("guest_status", null), // guests are additional classes, not part of a batch's count
     supabase.from("students").select("id, face_embeddings(count)").eq("active", true),
   ]);
 
@@ -101,7 +101,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <h2 className={ui.h2}>Guest check-ins waiting for approval ({pending.length})</h2>
             <p className={`${ui.muted} mt-1`}>
               Students who checked in to another batch&apos;s class without being added first. Approved visits count as
-              extra classes; they never change any batch&apos;s attendance.
+              additional classes; they never change any batch&apos;s attendance.
             </p>
           </div>
           <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">

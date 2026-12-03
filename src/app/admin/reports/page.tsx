@@ -169,7 +169,7 @@ function StudentTable({ rows, min }: { rows: Report["students"]; min: number }) 
             <th className={`${ui.th} text-right`}>Absent</th>
             <th className={`${ui.th} text-right`}>Attendance</th>
             <th className={`${ui.th} text-right`} title="Approved guest visits to other batches. Not part of the attendance %.">
-              Extra
+              Additional
             </th>
           </tr>
         </thead>

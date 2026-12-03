@@ -1,9 +1,9 @@
--- Guests: a student attending another batch's class as an EXTRA class.
+-- Guests: a student attending another batch's class as an ADDITIONAL class.
 --   • A teacher of the visiting batch adds the guest first → the student's check-in counts at once ("approved").
 --   • Not added first → the check-in is kept as "pending" until a teacher of that batch or an admin approves it.
 -- Guest attendance never changes the student's own batch: if they miss their own class they are still marked
 -- absent and their parents get the alert. Guest records are left out of every batch's counts and percentages and
--- shown separately as "extra classes".
+-- shown separately as "additional classes".
 -- Run once in Supabase: SQL Editor → New query → paste → Run. Run it BEFORE deploying the new code.
 
 -- ---------- Guest marker on attendance ----------

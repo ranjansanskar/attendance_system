@@ -16,7 +16,7 @@ export type StudentRow = {
   absent: number;
   unmarked: number;
   pct: number | null; // (present + late) / held
-  extra: number; // approved guest visits to other batches (extra classes); not part of pct
+  extra: number; // approved guest visits to other batches (additional classes); not part of pct
 };
 
 export type Report = {
@@ -180,7 +180,7 @@ export async function buildReport(
     return { batch: b, dates, rows };
   });
 
-  // Extra classes: approved guest visits to other batches in the range. Shown on their own, never in the %.
+  // Additional classes: approved guest visits to other batches in the range. Shown on their own, never in the %.
   const extraBy = new Map<string, number>();
   for (const part of chunks([...studentMap.keys()], 150)) {
     const rows = await fetchAll<{ student_id: string }>((a, b) =>

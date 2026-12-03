@@ -13,7 +13,7 @@ type Student = {
   faceRegistered: boolean;
   marked: string | null;
   batchId?: string;
-  /** Added by a teacher as a guest (extra class) for today. */
+  /** Added by a teacher as a guest (additional class) for today. */
   guest?: boolean;
 };
 type Batch = { id: string; name: string; start_time: string; cancelled: boolean; students: Student[] };
