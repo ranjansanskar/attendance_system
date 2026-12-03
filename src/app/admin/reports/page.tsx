@@ -168,6 +168,9 @@ function StudentTable({ rows, min }: { rows: Report["students"]; min: number }) 
             <th className={`${ui.th} text-right`}>Late</th>
             <th className={`${ui.th} text-right`}>Absent</th>
             <th className={`${ui.th} text-right`}>Attendance</th>
+            <th className={`${ui.th} text-right`} title="Approved guest visits to other batches. Not part of the attendance %.">
+              Extra
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -188,6 +191,7 @@ function StudentTable({ rows, min }: { rows: Report["students"]; min: number }) 
               <td className={`${ui.td} text-right font-medium tabular-nums ${s.pct !== null && s.pct < min ? "text-red-600" : ""}`}>
                 {fmtPct(s.pct)}
               </td>
+              <td className={`${ui.td} text-right tabular-nums`}>{s.extra || "—"}</td>
             </tr>
           ))}
         </tbody>

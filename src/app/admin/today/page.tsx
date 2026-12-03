@@ -6,6 +6,7 @@ import { batchesOnDay, firstStart, formatSchedule, ruleFor, type Schedule } from
 import { getFaceSettings } from "@/lib/face";
 import { alertChip, alertLabel, ui, type AlertStatus } from "@/components/ui";
 import { markAttendance } from "./actions";
+import { addGuest, markGuestPresent, removeGuest, reviewGuest } from "./guest-actions";
 
 export const metadata = { title: "Attendance" };
 export const dynamic = "force-dynamic";
@@ -22,6 +23,10 @@ type Rec = {
   selfie_path: string | null;
   note: string | null;
   staff: { name: string } | null;
+  id: string;
+  /** Set when this student is a guest (extra class) here; null for the batch's own students. */
+  guest_status: "approved" | "pending" | "rejected" | null;
+  students: { name: string; roll_no: string } | null;
   // One alert per attendance row (alerts.attendance_id is unique), so PostgREST may return an object or a list.
   alerts: AlertRow | AlertRow[] | null;
 };
@@ -90,16 +95,39 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     const { data: recs } = session
       ? await db
           .from("attendance")
-          .select("student_id, status, method, checked_in_at, face_score, face_meta, gps_distance_m, selfie_path, note, staff:marked_by(name), alerts(status, error)")
+          .select(
+            "id, student_id, status, method, checked_in_at, face_score, face_meta, gps_distance_m, selfie_path, note, guest_status, staff:marked_by(name), alerts(status, error), students(name, roll_no)",
+          )
           .eq("session_id", session.id)
       : { data: [] };
     const byStudent = new Map(((recs ?? []) as unknown as Rec[]).map((r) => [r.student_id, r]));
+
+    // Guests (extra class): added by a teacher in advance, and/or checked in to this class.
+    const memberIds = new Set(students.map((s) => s.id));
+    const [{ data: invitedRows }, { data: allStudents }] = await Promise.all([
+      db.from("batch_guests").select("id, student_id, students(name, roll_no)").eq("batch_id", batch.id).eq("session_date", date),
+      db.from("students").select("id, name, roll_no").eq("active", true).order("name"),
+    ]);
+    const invited = (invitedRows ?? []) as unknown as { id: string; student_id: string; students: { name: string; roll_no: string } }[];
+    const guestRecs = ((recs ?? []) as unknown as Rec[]).filter((r) => r.guest_status);
+    const guests = [
+      ...new Map(
+        [
+          ...invited.map((g) => [g.student_id, { studentId: g.student_id, name: g.students.name, roll: g.students.roll_no }] as const),
+          ...guestRecs.map((r) => [r.student_id, { studentId: r.student_id, name: r.students?.name ?? "Student", roll: r.students?.roll_no ?? "" }] as const),
+        ],
+      ).values(),
+    ].sort((a, b) => a.name.localeCompare(b.name));
+    const inviteOf = new Map(invited.map((g) => [g.student_id, g.id]));
+    const pickable = ((allStudents ?? []) as { id: string; name: string; roll_no: string }[]).filter(
+      (s) => !memberIds.has(s.id) && !inviteOf.has(s.id),
+    );
 
     // Photos for review: today's selfie next to the student's first registered photo.
     const { data: refPhotos } = await db
       .from("face_embeddings")
       .select("student_id, photo_path, created_at")
-      .in("student_id", students.map((s) => s.id))
+      .in("student_id", [...students.map((s) => s.id), ...guests.map((g) => g.studentId)])
       .eq("source", "enrollment")
       .order("created_at");
     const refPath = new Map<string, string>();
@@ -221,6 +249,129 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           })}
           {students.length === 0 && <p className={ui.muted}>No students in this batch.</p>}
         </div>
+
+        <section className={`${ui.card} space-y-4`}>
+          <div>
+            <h2 className={ui.h2}>Guests · extra class</h2>
+            <p className={`${ui.muted} mt-1`}>
+              Students from other batches attending this class. Guests you add are counted when they check in; anyone
+              else who checks in here waits for your approval. Guest visits never change any batch&apos;s attendance
+              and don&apos;t excuse a student from their own class.
+            </p>
+          </div>
+
+          {guests.length > 0 && (
+            <ul className="space-y-2">
+              {guests.map((g) => {
+                const r = byStudent.get(g.studentId);
+                const inviteId = inviteOf.get(g.studentId);
+                const selfie = r?.selfie_path ? urls.get(r.selfie_path) : undefined;
+                const ref = refPath.get(g.studentId) ? urls.get(refPath.get(g.studentId)!) : undefined;
+                const state = !r ? "expected" : (r.guest_status ?? "approved");
+                return (
+                  <li
+                    key={g.studentId}
+                    className={`flex flex-wrap items-center gap-4 rounded-2xl border-[1.5px] p-3 ${
+                      state === "pending" ? "border-amber-400 bg-amber-50 dark:bg-amber-950" : "border-zinc-200 dark:border-zinc-800"
+                    }`}
+                  >
+                    <div className="flex gap-1">
+                      <Thumb url={ref} label="Registered" />
+                      <Thumb url={selfie} label="Today" />
+                    </div>
+                    <div className="min-w-40 flex-1">
+                      <Link href={`/admin/students/${g.studentId}`} className="font-medium underline">{g.name}</Link>
+                      {g.roll && <span className={`${ui.muted} ml-2`}>#{g.roll}</span>}
+                      <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            state === "approved"
+                              ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                              : state === "pending"
+                                ? "bg-amber-200 text-amber-900 dark:bg-amber-900 dark:text-amber-100"
+                                : state === "rejected"
+                                  ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
+                                  : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                          }`}
+                        >
+                          {state === "approved"
+                            ? `✓ Guest · ${r?.status === "late" ? "late" : "present"}`
+                            : state === "pending"
+                              ? "Waiting for your approval"
+                              : state === "rejected"
+                                ? "Not approved"
+                                : "Added · not checked in yet"}
+                        </span>
+                        {r && (
+                          <span className={ui.muted}>
+                            {METHOD_LABEL[r.method]}
+                            {r.checked_in_at ? ` · ${formatClockIST(r.checked_in_at)}` : ""}
+                            {r.face_score != null ? ` · face ${Math.round(r.face_score * 100)}%` : ""}
+                          </span>
+                        )}
+                        {!inviteId && r && <span className={ui.muted}>· not added in advance</span>}
+                      </p>
+                    </div>
+                    {canEdit && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {r && state !== "approved" && (
+                          <form action={reviewGuest}>
+                            <input type="hidden" name="attendance_id" value={r.id} />
+                            <button name="decision" value="approve" className={`${ui.button} min-h-9 px-3 py-1.5`}>Approve</button>
+                          </form>
+                        )}
+                        {r && state !== "rejected" && (
+                          <form action={reviewGuest}>
+                            <input type="hidden" name="attendance_id" value={r.id} />
+                            <button name="decision" value="reject" className={ui.buttonDanger}>Reject</button>
+                          </form>
+                        )}
+                        {!r && !cancelled && date <= now.date && (
+                          <form action={markGuestPresent}>
+                            <input type="hidden" name="batch_id" value={batch.id} />
+                            <input type="hidden" name="date" value={date} />
+                            <input type="hidden" name="student_id" value={g.studentId} />
+                            <button className={`${ui.buttonSecondary} min-h-9 px-3 py-1.5`}>Mark present</button>
+                          </form>
+                        )}
+                        {!r && inviteId && (
+                          <form action={removeGuest}>
+                            <input type="hidden" name="guest_id" value={inviteId} />
+                            <button className={ui.buttonDanger}>Remove</button>
+                          </form>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {canEdit && (
+            <form action={addGuest} className="flex flex-wrap items-end gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+              <input type="hidden" name="batch_id" value={batch.id} />
+              <div className="min-w-56 flex-1">
+                <label className={ui.label} htmlFor="guest_student">Add a guest</label>
+                <select id="guest_student" name="student_id" required className={ui.input} defaultValue="">
+                  <option value="" disabled>
+                    Choose a student from another batch…
+                  </option>
+                  {pickable.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} · {s.roll_no}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={ui.label} htmlFor="guest_date">For class on</label>
+                <input id="guest_date" name="date" type="date" defaultValue={date} min={date < now.date ? date : now.date} className={ui.input} />
+              </div>
+              <button className={ui.button}>Add guest</button>
+            </form>
+          )}
+        </section>
       </>
     );
   }

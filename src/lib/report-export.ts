@@ -45,7 +45,7 @@ export async function reportToXlsx(r: Report, meta: ExportMeta): Promise<Buffer>
     color: { argb: "FF6B7280" },
   };
   s.addRow([]);
-  const header = s.addRow(["Roll no", "Name", "Batches", "Classes held", "Present", "Late", "Absent", "Not marked", "Attendance %"]);
+  const header = s.addRow(["Roll no", "Name", "Batches", "Classes held", "Present", "Late", "Absent", "Not marked", "Attendance %", "Extra classes"]);
   header.font = { bold: true };
   header.eachCell((c) => (c.fill = HEAD));
   for (const st of [...r.students].sort((a, b) => a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }))) {
@@ -59,11 +59,12 @@ export async function reportToXlsx(r: Report, meta: ExportMeta): Promise<Buffer>
       st.absent,
       st.unmarked,
       st.pct === null ? null : st.pct / 100,
+      st.extra,
     ]);
     row.getCell(9).numFmt = "0.0%";
     if (st.pct !== null && st.pct < meta.minPct) row.eachCell((c) => (c.fill = RED));
   }
-  s.columns.forEach((c, i) => (c.width = [16, 26, 34, 13, 9, 7, 9, 11, 13][i]));
+  s.columns.forEach((c, i) => (c.width = [16, 26, 34, 13, 9, 7, 9, 11, 13, 13][i]));
   s.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6, column: 9 } };
 
   // ---- By batch ----
@@ -126,7 +127,7 @@ export function reportToPdf(r: Report, meta: ExportMeta): Buffer {
   const students = [...r.students].sort((a, b) => a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }));
   autoTable(doc, {
     startY: 110,
-    head: [["Roll no", "Name", "Batches", "Held", "P", "L", "A", "N/M", "%"]],
+    head: [["Roll no", "Name", "Batches", "Held", "P", "L", "A", "N/M", "%", "Extra"]],
     body: students.map((s) => [
       ascii(s.roll_no),
       ascii(s.name),
@@ -137,6 +138,7 @@ export function reportToPdf(r: Report, meta: ExportMeta): Buffer {
       s.absent,
       s.unmarked,
       pctText(s.pct),
+      s.extra,
     ]),
     styles: { fontSize: 8, cellPadding: 3 },
     headStyles: { fillColor: [37, 99, 235] },

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { allowedBatchIds, requireStaff } from "@/lib/auth";
-import { formatTime, nowIST, toMinutes, todayIST, weekdayOf } from "@/lib/time";
+import { formatClockIST, formatTime, nowIST, toMinutes, todayIST, weekdayOf } from "@/lib/time";
 import { isOpenAt } from "@/lib/checkin";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
 import { ui } from "@/components/ui";
 import { DayTimeline, type TimelineBatch } from "./day-timeline";
+import { reviewGuest } from "./today/guest-actions";
 
 type Batch = {
   id: string;
@@ -17,6 +18,19 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const { error } = await searchParams;
   const { supabase } = await requireStaff();
   const scope = await allowedBatchIds(); // null = admin; [] = teacher with no batches yet
+  // Guest check-ins waiting for approval in batches this person can see (row-level security limits teachers).
+  const { data: pendingRows } = await supabase
+    .from("attendance")
+    .select("id, checked_in_at, students(name, roll_no), batch_sessions!inner(session_date, batch_id, batches(name))")
+    .eq("guest_status", "pending")
+    .order("checked_in_at", { ascending: false })
+    .limit(30);
+  const pending = (pendingRows ?? []) as unknown as {
+    id: string;
+    checked_in_at: string | null;
+    students: { name: string; roll_no: string } | null;
+    batch_sessions: { session_date: string; batch_id: string; batches: { name: string } };
+  }[];
   const today = todayIST();
   const weekday = weekdayOf(today);
 
@@ -27,7 +41,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       .select("id, name, schedule, student_batches(count)")
       .eq("active", true),
     supabase.from("batch_sessions").select("batch_id, status, note").eq("session_date", today),
-    supabase.from("attendance").select("status, batch_sessions!inner(batch_id, session_date)").eq("batch_sessions.session_date", today),
+    supabase
+      .from("attendance")
+      .select("status, batch_sessions!inner(batch_id, session_date)")
+      .eq("batch_sessions.session_date", today)
+      .is("guest_status", null), // guests are extra classes, not part of a batch's count
     supabase.from("students").select("id, face_embeddings(count)").eq("active", true),
   ]);
 
@@ -63,6 +81,42 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-6">
       {error === "admin-only" && <p className={ui.error}>Only admins can do that.</p>}
+      {pending.length > 0 && (
+        <section className={`${ui.card} space-y-3 shadow-[0_0_0_1.5px_rgb(250_141_3/0.6)]`}>
+          <div>
+            <h2 className={ui.h2}>Guest check-ins waiting for approval ({pending.length})</h2>
+            <p className={`${ui.muted} mt-1`}>
+              Students who checked in to another batch&apos;s class without being added first. Approved visits count as
+              extra classes; they never change any batch&apos;s attendance.
+            </p>
+          </div>
+          <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+            {pending.map((g) => (
+              <li key={g.id} className="flex flex-wrap items-center gap-3 py-2.5">
+                <span className="min-w-48 flex-1 text-sm">
+                  <span className="font-semibold">{g.students?.name ?? "Student"}</span>
+                  <span className={`${ui.muted} ml-1.5`}>#{g.students?.roll_no}</span>
+                  <span className="block text-zinc-600 dark:text-zinc-400">
+                    {g.batch_sessions.batches.name} · {g.batch_sessions.session_date}
+                    {g.checked_in_at ? ` · ${formatClockIST(g.checked_in_at)}` : ""} ·{" "}
+                    <Link
+                      className="underline"
+                      href={`/admin/today?batch=${g.batch_sessions.batch_id}&date=${g.batch_sessions.session_date}`}
+                    >
+                      see selfie
+                    </Link>
+                  </span>
+                </span>
+                <form action={reviewGuest} className="flex gap-1.5">
+                  <input type="hidden" name="attendance_id" value={g.id} />
+                  <button name="decision" value="approve" className={`${ui.button} min-h-9 px-3 py-1.5`}>Approve</button>
+                  <button name="decision" value="reject" className={ui.buttonDanger}>Reject</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {scope && scope.length === 0 && (
         <p className="rounded-xl bg-amber-100 px-3.5 py-2.5 text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
           No batches are assigned to you yet. Ask the admin to tick your name under Teachers on your batches.

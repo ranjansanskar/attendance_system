@@ -21,21 +21,38 @@ export function isOpenAt(b: { start_time: string; end_time: string }, minutes: n
   return minutes >= toMinutes(b.start_time) - OPENS_BEFORE_MIN && minutes <= toMinutes(b.end_time);
 }
 
+/**
+ * A guest is a student checking in to another batch's class as an extra class.
+ * approved = a teacher added them first; pending = not added, so a teacher or admin must approve it.
+ */
+export type GuestStatus = "approved" | "pending";
+
 export type CheckinOutcome =
-  | { ok: true; status: "present" | "late"; batchName: string; checkedInAt: string; alreadyMarked: boolean }
+  | {
+      ok: true;
+      status: "present" | "late";
+      batchName: string;
+      checkedInAt: string;
+      alreadyMarked: boolean;
+      /** null = the student's own batch. */
+      guest: GuestStatus | "rejected" | null;
+    }
   | { ok: false; error: string };
+
+type CurrentBatch = { batch: Batch; date: string; minutes: number; guest: GuestStatus | null };
 
 /**
  * The batch this student can check in to right now (window: start − 15 min … end), or an explanation.
- * With `batchId` (from a batch-specific QR), only that batch is accepted: the student must belong to it
- * and it must be open. Without it, if two of the student's batches overlap, the one starting soonest wins.
+ * With `batchId` (from a batch-specific QR), only that batch is accepted. If it isn't one of the student's
+ * batches but is open, they check in as a guest: "approved" if a teacher added them for today, else "pending".
+ * Without `batchId`, if two of the student's batches overlap, the one starting soonest wins.
  */
 export async function findCurrentBatch(
   db: SupabaseClient,
   studentId: string,
   now = new Date(),
   batchId: string | null = null,
-): Promise<{ batch: Batch; date: string; minutes: number } | { error: string }> {
+): Promise<CurrentBatch | { error: string }> {
   const { date, weekday, minutes } = nowIST(now);
   const { data } = await db
     .from("student_batches")
@@ -52,21 +69,40 @@ export async function findCurrentBatch(
 
   if (batchId) {
     const chosen = open.find((b) => b.id === batchId);
-    if (chosen) return { batch: chosen, date, minutes };
-    const { data: qrBatch } = await db.from("batches").select("name").eq("id", batchId).maybeSingle();
-    const name = qrBatch?.name ?? "another batch";
-    const isMine = todays.some((b) => b.id === batchId);
-    return {
-      error: isMine
-        ? `Check-in for ${name} isn't open right now.`
-        : `This QR code is for ${name}, and you're not in that batch. Tap your own batch on the kiosk screen, then scan again.`,
-    };
+    if (chosen) return { batch: chosen, date, minutes, guest: null };
+    if (todays.some((b) => b.id === batchId)) {
+      const mine = todays.find((b) => b.id === batchId)!;
+      return { error: `Check-in for ${mine.name} isn't open right now.` };
+    }
+    if ((data ?? []).some((r) => (r as unknown as { batches: { id: string } }).batches.id === batchId)) {
+      return { error: "That batch has no class today." };
+    }
+
+    // Not one of the student's batches: a guest, if that batch's class is open now.
+    const { data: host } = await db
+      .from("batches")
+      .select("id, name, schedule, late_after_min, active")
+      .eq("id", batchId)
+      .eq("active", true)
+      .maybeSingle();
+    const hostToday = host ? batchesOnDay([host as Omit<Batch, "start_time" | "end_time">], weekday)[0] : undefined;
+    if (!hostToday || !isOpenAt(hostToday, minutes)) {
+      return { error: `Check-in for ${host?.name ?? "that batch"} isn't open right now.` };
+    }
+    const { data: invited } = await db
+      .from("batch_guests")
+      .select("id")
+      .eq("batch_id", batchId)
+      .eq("student_id", studentId)
+      .eq("session_date", date)
+      .maybeSingle();
+    return { batch: hostToday, date, minutes, guest: invited ? "approved" : "pending" };
   }
 
   if (todays.length === 0) return { error: "You have no batch today." };
   if (open.length > 0) {
     open.sort((a, b) => Math.abs(toMinutes(a.start_time) - minutes) - Math.abs(toMinutes(b.start_time) - minutes));
-    return { batch: open[0], date, minutes };
+    return { batch: open[0], date, minutes, guest: null };
   }
 
   const next = todays.find((b) => toMinutes(b.start_time) - OPENS_BEFORE_MIN > minutes);
@@ -117,7 +153,7 @@ export async function recordCheckin(
 ): Promise<CheckinOutcome> {
   const current = await findCurrentBatch(db, input.studentId, now, input.batchId ?? null);
   if ("error" in current) return { ok: false, error: current.error };
-  const { batch, date, minutes } = current;
+  const { batch, date, minutes, guest } = current;
 
   const session = await getSession(db, batch.id, date);
   if (session.status !== "scheduled") {
@@ -137,11 +173,12 @@ export async function recordCheckin(
     selfie_path: input.selfiePath ?? null,
     face_meta: input.faceMeta ?? null,
     marked_by: input.markedBy ?? null,
+    guest_status: guest,
   };
 
   const { data: existing } = await db
     .from("attendance")
-    .select("id, status, method, checked_in_at")
+    .select("id, status, method, checked_in_at, guest_status")
     .eq("session_id", session.id)
     .eq("student_id", input.studentId)
     .maybeSingle();
@@ -151,7 +188,7 @@ export async function recordCheckin(
     if (existing.status === "absent" && existing.method === "system") {
       const { error } = await db.from("attendance").update({ ...row, status: "late" }).eq("id", existing.id);
       if (error) return { ok: false, error: "Could not save attendance. Try again." };
-      return { ok: true, status: "late", batchName: batch.name, checkedInAt, alreadyMarked: false };
+      return { ok: true, status: "late", batchName: batch.name, checkedInAt, alreadyMarked: false, guest };
     }
     return {
       ok: true,
@@ -159,6 +196,7 @@ export async function recordCheckin(
       batchName: batch.name,
       checkedInAt: existing.checked_in_at ?? checkedInAt,
       alreadyMarked: true,
+      guest: (existing.guest_status as GuestStatus | "rejected" | null) ?? null,
     };
   }
 
@@ -166,11 +204,11 @@ export async function recordCheckin(
   if (error) {
     // Two scans at the same moment: the unique constraint keeps one; report it as already marked.
     if (error.code === "23505") {
-      return { ok: true, status, batchName: batch.name, checkedInAt, alreadyMarked: true };
+      return { ok: true, status, batchName: batch.name, checkedInAt, alreadyMarked: true, guest };
     }
     return { ok: false, error: "Could not save attendance. Try again." };
   }
-  return { ok: true, status, batchName: batch.name, checkedInAt, alreadyMarked: false };
+  return { ok: true, status, batchName: batch.name, checkedInAt, alreadyMarked: false, guest };
 }
 
 /**

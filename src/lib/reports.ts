@@ -16,6 +16,7 @@ export type StudentRow = {
   absent: number;
   unmarked: number;
   pct: number | null; // (present + late) / held
+  extra: number; // approved guest visits to other batches (extra classes); not part of pct
 };
 
 export type Report = {
@@ -97,7 +98,12 @@ export async function buildReport(
   for (const ids of chunks(sessions.map((s) => s.id), 150)) {
     attendance.push(
       ...(await fetchAll<Att>((a, b) =>
-        db.from("attendance").select("session_id, student_id, status").in("session_id", ids).range(a, b),
+        db
+          .from("attendance")
+          .select("session_id, student_id, status")
+          .in("session_id", ids)
+          .is("guest_status", null) // guests never count toward a batch (or towards "held")
+          .range(a, b),
       )),
     );
   }
@@ -147,7 +153,7 @@ export async function buildReport(
           const row =
             studentMap.get(st.id) ??
             studentMap
-              .set(st.id, { id: st.id, name: st.name, roll_no: st.roll_no, batches: [], held: 0, present: 0, late: 0, absent: 0, unmarked: 0, pct: null })
+              .set(st.id, { id: st.id, name: st.name, roll_no: st.roll_no, batches: [], held: 0, present: 0, late: 0, absent: 0, unmarked: 0, pct: null, extra: 0 })
               .get(st.id)!;
           row.held++;
           row[mark]++;
@@ -166,7 +172,7 @@ export async function buildReport(
         const row =
           studentMap.get(st.id) ??
           studentMap
-            .set(st.id, { id: st.id, name: st.name, roll_no: st.roll_no, batches: [], held: 0, present: 0, late: 0, absent: 0, unmarked: 0, pct: null })
+            .set(st.id, { id: st.id, name: st.name, roll_no: st.roll_no, batches: [], held: 0, present: 0, late: 0, absent: 0, unmarked: 0, pct: null, extra: 0 })
             .get(st.id)!;
         if (!row.batches.includes(batchName.get(b.id)!)) row.batches.push(batchName.get(b.id)!);
         return { id: st.id, name: st.name, roll_no: st.roll_no, cells, pct: pct(attended, bSessions.length) };
@@ -174,8 +180,24 @@ export async function buildReport(
     return { batch: b, dates, rows };
   });
 
+  // Extra classes: approved guest visits to other batches in the range. Shown on their own, never in the %.
+  const extraBy = new Map<string, number>();
+  for (const part of chunks([...studentMap.keys()], 150)) {
+    const rows = await fetchAll<{ student_id: string }>((a, b) =>
+      db
+        .from("attendance")
+        .select("student_id, batch_sessions!inner(session_date)")
+        .in("student_id", part)
+        .eq("guest_status", "approved")
+        .gte("batch_sessions.session_date", from)
+        .lte("batch_sessions.session_date", to)
+        .range(a, b),
+    );
+    for (const r of rows) extraBy.set(r.student_id, (extraBy.get(r.student_id) ?? 0) + 1);
+  }
+
   const students = [...studentMap.values()]
-    .map((s) => ({ ...s, pct: pct(s.present + s.late, s.held) }))
+    .map((s) => ({ ...s, pct: pct(s.present + s.late, s.held), extra: extraBy.get(s.id) ?? 0 }))
     .sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || a.name.localeCompare(b.name));
 
   const totals = students.reduce(

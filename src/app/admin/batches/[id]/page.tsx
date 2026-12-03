@@ -39,7 +39,8 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
       .from("attendance")
       .select("student_id, status, checked_in_at, method, batch_sessions!inner(batch_id, session_date)")
       .eq("batch_sessions.batch_id", id)
-      .eq("batch_sessions.session_date", today),
+      .eq("batch_sessions.session_date", today)
+      .is("guest_status", null),
     supabase.from("batches").select("id, name, schedule").neq("id", id).order("name"),
     supabase.from("staff").select("id, name").eq("role", "teacher").order("name"),
     supabase.from("batch_teachers").select("staff_id, staff(name)").eq("batch_id", id),

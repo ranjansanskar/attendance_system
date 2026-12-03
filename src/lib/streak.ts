@@ -13,6 +13,7 @@ export async function attendanceStreak(db: SupabaseClient, studentId: string): P
     .from("attendance")
     .select("status, batch_sessions!inner(session_date)")
     .eq("student_id", studentId)
+    .is("guest_status", null) // own classes only; guest visits are extra
     .order("created_at", { ascending: false })
     .limit(150);
 

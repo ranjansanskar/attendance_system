@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     supabase.from("batches").select("id, name, schedule").eq("active", true),
     supabase
       .from("attendance")
-      .select("id, status, checked_in_at, students(name, roll_no), batch_sessions!inner(session_date, batches(name))")
+      .select("id, status, checked_in_at, guest_status, students(name, roll_no), batch_sessions!inner(session_date, batches(name))")
       .eq("batch_sessions.session_date", date)
       .not("checked_in_at", "is", null)
       .order("checked_in_at", { ascending: false })
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
         supabase.from("student_batches").select("batch_id, students!inner(active)").in("batch_id", ids).eq("students.active", true),
         supabase
           .from("attendance")
-          .select("status, batch_sessions!inner(batch_id, session_date)")
+          .select("status, guest_status, batch_sessions!inner(batch_id, session_date)")
           .eq("batch_sessions.session_date", date)
           .in("batch_sessions.batch_id", ids)
           .in("status", ["present", "late"]),
@@ -52,9 +52,13 @@ export async function GET(request: NextRequest) {
     : [{ data: [] }, { data: [] }];
   const total = new Map<string, number>();
   for (const m of (members ?? []) as { batch_id: string }[]) total.set(m.batch_id, (total.get(m.batch_id) ?? 0) + 1);
+  // Guests are counted separately ("+2 guests"), never in the batch's own count.
   const inCount = new Map<string, number>();
-  for (const a of (marks ?? []) as unknown as { batch_sessions: { batch_id: string } }[]) {
-    inCount.set(a.batch_sessions.batch_id, (inCount.get(a.batch_sessions.batch_id) ?? 0) + 1);
+  const guestCount = new Map<string, number>();
+  for (const a of (marks ?? []) as unknown as { guest_status: string | null; batch_sessions: { batch_id: string } }[]) {
+    if (a.guest_status === "rejected") continue;
+    const m = a.guest_status ? guestCount : inCount;
+    m.set(a.batch_sessions.batch_id, (m.get(a.batch_sessions.batch_id) ?? 0) + 1);
   }
 
   const asked = request.nextUrl.searchParams.get("batch");
@@ -70,6 +74,7 @@ export async function GET(request: NextRequest) {
       end_time: b.end_time,
       checkedIn: inCount.get(b.id) ?? 0,
       total: total.get(b.id) ?? 0,
+      guests: guestCount.get(b.id) ?? 0,
     }))
     .sort((a, b) => a.start_time.localeCompare(b.start_time));
 
@@ -77,6 +82,7 @@ export async function GET(request: NextRequest) {
     id: string;
     status: string;
     checked_in_at: string;
+    guest_status: string | null;
     students: { name: string; roll_no: string };
     batch_sessions: { batches: { name: string } };
   }[]).map((r) => ({
@@ -86,6 +92,7 @@ export async function GET(request: NextRequest) {
     status: r.status,
     checked_in_at: r.checked_in_at,
     batch: r.batch_sessions.batches.name,
+    guest: !!r.guest_status,
   }));
 
   return NextResponse.json(

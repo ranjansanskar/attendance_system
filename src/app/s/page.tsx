@@ -27,7 +27,7 @@ export default async function StudentHome() {
   const { date, weekday } = nowIST();
   const monthStart = `${date.slice(0, 7)}-01`;
 
-  const [{ data: batchRows }, { data: records }, streak] = await Promise.all([
+  const [{ data: batchRows }, { data: records }, streak, { data: guestRows }] = await Promise.all([
     db
       .from("student_batches")
       .select("batches!inner(id, name, schedule, active)")
@@ -38,9 +38,22 @@ export default async function StudentHome() {
       .select("status, checked_in_at, batch_sessions!inner(session_date, batches(name))")
       .eq("student_id", student.id)
       .gte("batch_sessions.session_date", monthStart)
+      .is("guest_status", null) // own classes only; guest visits are listed separately
       .order("created_at", { ascending: false }),
     attendanceStreak(db, student.id),
+    db
+      .from("attendance")
+      .select("guest_status, batch_sessions!inner(session_date, batches(name))")
+      .eq("student_id", student.id)
+      .not("guest_status", "is", null)
+      .gte("batch_sessions.session_date", monthStart)
+      .order("created_at", { ascending: false }),
   ]);
+  const extras = (guestRows ?? []) as unknown as {
+    guest_status: "approved" | "pending" | "rejected";
+    batch_sessions: { session_date: string; batches: { name: string } };
+  }[];
+  const extraCount = extras.filter((e) => e.guest_status === "approved").length;
 
   const todays = batchesOnDay(
     ((batchRows ?? []) as unknown as { batches: { name: string; schedule: Schedule } }[]).map((r) => r.batches),
@@ -193,6 +206,37 @@ export default async function StudentHome() {
           <p className={`${ui.error} mt-3`}>Below 75% this month. Try not to miss the next classes.</p>
         )}
       </section>
+
+      {extras.length > 0 && (
+        <section className={ui.card}>
+          <div className="mb-2 flex items-baseline justify-between">
+            <h2 className={ui.h2}>Extra classes</h2>
+            <span className="font-display text-xl font-extrabold text-blue-600 dark:text-blue-300">{extraCount}</span>
+          </div>
+          <p className={`${ui.muted} mb-2 text-xs`}>Classes you attended in another batch this month. They don&apos;t change your %.</p>
+          <ul className="divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
+            {extras.map((e, i) => (
+              <li key={i} className="flex items-center justify-between gap-2 py-2.5">
+                <span>
+                  {e.batch_sessions.session_date.slice(8)}/{e.batch_sessions.session_date.slice(5, 7)} ·{" "}
+                  {e.batch_sessions.batches.name}
+                </span>
+                <span
+                  className={`${chipBase} ${
+                    e.guest_status === "approved"
+                      ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                      : e.guest_status === "pending"
+                        ? "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                        : "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300"
+                  }`}
+                >
+                  {e.guest_status === "approved" ? "✓ Counted" : e.guest_status === "pending" ? "Waiting for approval" : "Not approved"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {recs.length > 0 && (
         <section className={ui.card}>

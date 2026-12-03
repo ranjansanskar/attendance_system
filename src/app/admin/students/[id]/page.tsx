@@ -16,6 +16,8 @@ type Rec = {
   gps_distance_m: number | null;
   face_score: number | null;
   selfie_path: string | null;
+  /** Set for a guest visit to another batch (extra class); null for the student's own batches. */
+  guest_status: "approved" | "pending" | "rejected" | null;
   batch_sessions: { session_date: string; batches: { name: string } };
 };
 
@@ -42,7 +44,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
     supabase
       .from("attendance")
       .select(
-        "id, status, method, checked_in_at, gps_distance_m, face_score, selfie_path, batch_sessions(session_date, batches(name))",
+        "id, status, method, checked_in_at, gps_distance_m, face_score, selfie_path, guest_status, batch_sessions(session_date, batches(name))",
       )
       .eq("student_id", id)
       .order("created_at", { ascending: false })
@@ -160,7 +162,22 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
                   <tr key={r.id}>
                     <td className={ui.td}>{r.batch_sessions.session_date}</td>
                     <td className={ui.td}>{r.batch_sessions.batches.name}</td>
-                    <td className={ui.td}>{r.status}</td>
+                    <td className={ui.td}>
+                      {r.status}
+                      {r.guest_status && (
+                        <span
+                          className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            r.guest_status === "approved"
+                              ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                              : r.guest_status === "pending"
+                                ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200"
+                                : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
+                          }`}
+                        >
+                          {r.guest_status === "approved" ? "Extra class" : r.guest_status === "pending" ? "Extra · waiting approval" : "Extra · not approved"}
+                        </span>
+                      )}
+                    </td>
                     <td className={ui.td}>{r.checked_in_at ? formatClockIST(r.checked_in_at) : "—"}</td>
                     <td className={ui.td}>{r.method}</td>
                     <td className={ui.td}>{r.gps_distance_m != null ? `${Math.round(r.gps_distance_m)} m` : "—"}</td>

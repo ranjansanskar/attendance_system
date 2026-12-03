@@ -71,5 +71,7 @@ export async function POST(request: Request) {
     ticket: issueTicket(ctx.student.id, ctx.deviceId, gpsDistanceM, qr.batchId),
     needsFace: face.mode !== "off" && enrolled > 0,
     batchName: current.batch.name,
+    // "pending": not one of the student's batches and no teacher added them, so the phone asks them to confirm.
+    guest: current.guest,
   });
 }

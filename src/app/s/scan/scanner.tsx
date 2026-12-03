@@ -12,6 +12,8 @@ type Phase =
   | { kind: "locating" }
   | { kind: "submitting" }
   | { kind: "selfie"; ticket: string; batchName: string }
+  /** Scanned another batch's QR without being added as a guest: ask before sending it for approval. */
+  | { kind: "confirmGuest"; ticket: string; batchName: string; needsFace: boolean }
   | {
       kind: "done";
       status: "present" | "late";
@@ -21,6 +23,8 @@ type Phase =
       streak: number | null;
       faceChecked: boolean;
       faceNotRegistered: boolean;
+      /** null = own batch; approved = extra class counted; pending = waiting for a teacher; rejected = not counted. */
+      guest: "approved" | "pending" | "rejected" | null;
     }
   | { kind: "error"; message: string; retryTicket?: string };
 
@@ -85,6 +89,7 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
           streak: typeof data.streak === "number" ? data.streak : null,
           faceChecked: !!data.faceChecked,
           faceNotRegistered: !!data.faceNotRegistered,
+          guest: data.guest ?? null,
         });
         navigator.vibrate?.(200);
       } else if (data.retryFace) {
@@ -114,7 +119,9 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
           accuracy: pos?.coords.accuracy ?? null,
         });
         if (!data.ok) return setPhase({ kind: "error", message: data.error ?? "Check-in failed." });
-        if (data.needsFace) setPhase({ kind: "selfie", ticket: data.ticket, batchName: data.batchName });
+        if (data.guest === "pending") {
+          setPhase({ kind: "confirmGuest", ticket: data.ticket, batchName: data.batchName, needsFace: !!data.needsFace });
+        } else if (data.needsFace) setPhase({ kind: "selfie", ticket: data.ticket, batchName: data.batchName });
         else await complete(data.ticket);
       } catch {
         setPhase({ kind: "error", message: "No internet connection. Try again." });
@@ -249,6 +256,41 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
         </div>
       )}
 
+      {phase.kind === "confirmGuest" && (
+        <div className={`${ui.card} space-y-4 p-6`}>
+          <p className="text-xs font-bold tracking-widest text-amber-700 uppercase dark:text-amber-300">Not your batch</p>
+          <h2 className="font-display text-2xl leading-tight font-extrabold text-zinc-900 dark:text-zinc-100">
+            Attend {phase.batchName} as a guest?
+          </h2>
+          <p className="text-zinc-700 dark:text-zinc-300">
+            This QR code is for <b>{phase.batchName}</b>, which isn&apos;t your batch, and no teacher has added you as a
+            guest today.
+          </p>
+          <ul className="space-y-1.5 text-sm text-zinc-700 dark:text-zinc-300">
+            <li>• A teacher of this batch has to <b>approve</b> it before it shows on your record.</li>
+            <li>• It counts as an <b>extra class</b>. It doesn&apos;t replace your own class: if you miss that, you&apos;re still marked absent.</li>
+          </ul>
+          <p className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+            Came for your own class? Go back, tap <b>your batch</b> on the kiosk screen and scan again.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button
+              onClick={() =>
+                phase.needsFace
+                  ? setPhase({ kind: "selfie", ticket: phase.ticket, batchName: phase.batchName })
+                  : complete(phase.ticket)
+              }
+              className={`${ui.button} flex-1 py-3`}
+            >
+              Check in as a guest
+            </button>
+            <button onClick={retry} className={`${ui.buttonSecondary} flex-1 py-3`}>
+              Go back
+            </button>
+          </div>
+        </div>
+      )}
+
       {phase.kind === "selfie" && (
         <>
           <p className="text-center text-zinc-700 dark:text-zinc-300">
@@ -276,25 +318,48 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
             <span
               aria-hidden="true"
               className={`stamp font-display absolute -right-10 -bottom-2 rounded-lg border-4 border-double bg-amber-50/90 px-3 py-1 text-2xl font-extrabold tracking-[0.12em] ${
-                phase.status === "late" ? "border-amber-600 text-amber-600" : "border-red-600 text-red-600"
+                phase.guest === "pending" || phase.guest === "rejected"
+                  ? "border-zinc-500 text-zinc-600"
+                  : phase.status === "late"
+                    ? "border-amber-600 text-amber-600"
+                    : "border-red-600 text-red-600"
               }`}
             >
-              {phase.status === "late" ? "LATE" : "PRESENT"}
+              {phase.guest === "pending" ? "PENDING" : phase.guest === "rejected" ? "NOT COUNTED" : phase.guest ? "GUEST" : phase.status === "late" ? "LATE" : "PRESENT"}
             </span>
           </div>
           <p className="font-display text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">
-            {phase.alreadyMarked ? "Already marked" : phase.status === "late" ? "Marked late" : "You're in!"}
+            {phase.guest === "pending"
+              ? "Sent for approval"
+              : phase.guest === "rejected"
+                ? "Not approved"
+                : phase.alreadyMarked
+                  ? "Already marked"
+                  : phase.guest
+                    ? "You're in as a guest"
+                    : phase.status === "late"
+                      ? "Marked late"
+                      : "You're in!"}
           </p>
           <p className="mt-2 text-zinc-600 dark:text-zinc-300">
             {phase.batchName} · <span className="font-semibold text-zinc-900 dark:text-zinc-100">{phase.time}</span>
           </p>
+          {phase.guest && (
+            <p className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+              {phase.guest === "pending"
+                ? "A teacher of this batch will check it. Once approved, it shows on your record as an extra class."
+                : phase.guest === "rejected"
+                  ? "A teacher didn't approve this guest check-in, so it isn't on your record."
+                  : "This counts as an extra class. Your own classes still need their own check-in."}
+            </p>
+          )}
           <div className="mt-5 flex flex-col items-center gap-2">
             {!phase.alreadyMarked && (
               <p className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-green-700 shadow-[0_0_0_1px_rgb(15_42_92/0.08)] dark:bg-zinc-900 dark:text-green-400">
                 ✓ {phase.faceChecked ? "QR, location and face matched" : "QR and location matched"}
               </p>
             )}
-            {phase.streak !== null && phase.streak >= 2 && (
+            {!phase.guest && phase.streak !== null && phase.streak >= 2 && (
               <p className="inline-flex items-center gap-2 rounded-full bg-amber-100 px-3 py-1.5 text-sm font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
                 {phase.streak} classes in a row
               </p>
@@ -313,8 +378,8 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
               <div>
                 <p className="font-bold text-zinc-900 dark:text-zinc-100">Your face isn&apos;t registered yet</p>
                 <p className="mt-1 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-                  Your attendance is marked. Please meet the admin at the office to register your face, so future
-                  check-ins can use the selfie check.
+                  {phase.guest === "pending" ? "" : "Your attendance is marked. "}Please meet the admin at the office to
+                  register your face, so future check-ins can use the selfie check.
                 </p>
               </div>
             </div>

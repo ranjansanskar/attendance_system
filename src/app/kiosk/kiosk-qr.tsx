@@ -12,8 +12,8 @@ type Feed = {
   expiresAt: number;
   serverNow: number;
   selectedBatchId: string | null;
-  openNow: { id: string; name: string; start_time: string; end_time: string; checkedIn: number; total: number }[];
-  recent: { id: string; name: string; roll_no: string; status: string; checked_in_at: string; batch: string }[];
+  openNow: { id: string; name: string; start_time: string; end_time: string; checkedIn: number; total: number; guests: number }[];
+  recent: { id: string; name: string; roll_no: string; status: string; checked_in_at: string; batch: string; guest: boolean }[];
 };
 
 function clock(iso: string) {
@@ -143,7 +143,7 @@ export function KioskQr() {
                 {hhmm(open[0].start_time)} – {hhmm(open[0].end_time)}
               </p>
             </div>
-            <Counter checkedIn={open[0].checkedIn} total={open[0].total} big />
+            <Counter checkedIn={open[0].checkedIn} total={open[0].total} guests={open[0].guests} big />
           </div>
         )}
 
@@ -180,6 +180,7 @@ export function KioskQr() {
                           </span>
                           <span className={`block text-xs font-semibold ${on ? "text-blue-950/80" : "text-blue-200"}`}>
                             {on ? "QR showing" : "checked in"}
+                            {b.guests > 0 && ` · +${b.guests} guest${b.guests > 1 ? "s" : ""}`}
                           </span>
                         </span>
                       </span>
@@ -282,9 +283,9 @@ export function KioskQr() {
                   <span className="block text-sm text-blue-100">{clock(r.checked_in_at)}</span>
                 </span>
                 <span
-                  className={`rounded-full px-2.5 py-1 text-xs font-bold text-blue-950 ${r.status === "late" ? "bg-amber-500" : "bg-green-400"}`}
+                  className={`rounded-full px-2.5 py-1 text-xs font-bold text-blue-950 ${r.guest ? "bg-blue-200" : r.status === "late" ? "bg-amber-500" : "bg-green-400"}`}
                 >
-                  {r.status === "late" ? "◷ Late" : "✓ Present"}
+                  {r.guest ? "Guest" : r.status === "late" ? "◷ Late" : "✓ Present"}
                 </span>
               </li>
             ))}
@@ -308,7 +309,7 @@ export function KioskQr() {
   );
 }
 
-function Counter({ checkedIn, total, big = false }: { checkedIn: number; total: number; big?: boolean }) {
+function Counter({ checkedIn, total, guests = 0, big = false }: { checkedIn: number; total: number; guests?: number; big?: boolean }) {
   const pct = total ? Math.min(100, (checkedIn / total) * 100) : 0;
   return (
     <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-5">
@@ -319,7 +320,10 @@ function Counter({ checkedIn, total, big = false }: { checkedIn: number; total: 
       <span className="mt-4 block h-2.5 overflow-hidden rounded-full bg-white/15">
         <span className="block h-full rounded-full bg-green-400" style={{ width: `${pct}%` }} />
       </span>
-      <p className="mt-2.5 text-sm text-blue-100">{Math.max(0, total - checkedIn)} not in yet</p>
+      <p className="mt-2.5 text-sm text-blue-100">
+        {Math.max(0, total - checkedIn)} not in yet
+        {guests > 0 && ` · +${guests} guest${guests > 1 ? "s" : ""}`}
+      </p>
     </div>
   );
 }

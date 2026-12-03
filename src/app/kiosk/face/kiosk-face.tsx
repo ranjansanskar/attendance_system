@@ -6,7 +6,16 @@ import { loadHuman } from "@/components/face/human";
 import { Logo } from "@/components/logo";
 
 /** batchId: the batch the name was tapped under, so overlapping batches mark the right one. */
-type Student = { id: string; name: string; roll_no: string; faceRegistered: boolean; marked: string | null; batchId?: string };
+type Student = {
+  id: string;
+  name: string;
+  roll_no: string;
+  faceRegistered: boolean;
+  marked: string | null;
+  batchId?: string;
+  /** Added by a teacher as a guest (extra class) for today. */
+  guest?: boolean;
+};
 type Batch = { id: string; name: string; start_time: string; cancelled: boolean; students: Student[] };
 
 type Phase =
@@ -183,6 +192,7 @@ export function KioskFace() {
                             {s.name}
                             <span className="block text-xs font-normal text-zinc-500">
                               {done ? "✓ Checked in" : !s.faceRegistered ? "Face not registered: ask teacher" : s.roll_no}
+                            {s.guest && <span className="ml-1 font-semibold text-amber-700">· Guest</span>}
                             </span>
                           </button>
                         );
