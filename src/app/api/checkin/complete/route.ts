@@ -46,6 +46,9 @@ export async function POST(request: Request) {
     return fail("Your face isn't registered yet. Ask the office to register your face, then check in.");
   }
   const needsFace = settings.mode !== "off" && enrolled;
+  // "Only for students with a registered face": a student without one is marked on QR + location alone,
+  // and the success screen tells them to get their face registered.
+  const faceNotRegistered = settings.mode === "if_enrolled" && !enrolled;
 
   let faceScore: number | null = null;
   let selfiePath: string | null = null;
@@ -93,5 +96,5 @@ export async function POST(request: Request) {
   if (!outcome.ok) return NextResponse.json(outcome, { status: 400 });
   // Extras for the success screen: classes in a row, and whether the face was actually checked.
   const streak = await attendanceStreak(db, ctx.student.id).catch(() => null);
-  return NextResponse.json({ ...outcome, streak, faceChecked: needsFace });
+  return NextResponse.json({ ...outcome, streak, faceChecked: needsFace, faceNotRegistered });
 }

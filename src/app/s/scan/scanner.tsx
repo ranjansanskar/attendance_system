@@ -20,6 +20,7 @@ type Phase =
       alreadyMarked: boolean;
       streak: number | null;
       faceChecked: boolean;
+      faceNotRegistered: boolean;
     }
   | { kind: "error"; message: string; retryTicket?: string };
 
@@ -83,6 +84,7 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
           alreadyMarked: data.alreadyMarked,
           streak: typeof data.streak === "number" ? data.streak : null,
           faceChecked: !!data.faceChecked,
+          faceNotRegistered: !!data.faceNotRegistered,
         });
         navigator.vibrate?.(200);
       } else if (data.retryFace) {
@@ -298,6 +300,25 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
               </p>
             )}
           </div>
+          {phase.faceNotRegistered && (
+            <div
+              role="note"
+              className="mt-6 flex items-start gap-3 rounded-2xl bg-white p-4 text-left shadow-[0_0_0_1.5px_rgb(250_141_3/0.6)] dark:bg-zinc-900"
+            >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mt-0.5 shrink-0 text-amber-600">
+                <path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3" />
+                <circle cx="12" cy="11" r="3" />
+                <path d="M8 17c1-1.6 2.4-2.4 4-2.4s3 .8 4 2.4" />
+              </svg>
+              <div>
+                <p className="font-bold text-zinc-900 dark:text-zinc-100">Your face isn&apos;t registered yet</p>
+                <p className="mt-1 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+                  Your attendance is marked. Please meet the admin at the office to register your face, so future
+                  check-ins can use the selfie check.
+                </p>
+              </div>
+            </div>
+          )}
           <Link href="/s" className={`${ui.button} mt-8 w-full py-3.5 text-base`}>Done</Link>
         </div>
       )}
