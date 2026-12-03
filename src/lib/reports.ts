@@ -31,8 +31,30 @@ export type Report = {
   registers: {
     batch: { id: string; name: string; timings: string };
     dates: string[];
-    rows: { id: string; name: string; roll_no: string; cells: Record<string, Mark>; pct: number | null }[];
+    rows: {
+      id: string;
+      name: string;
+      roll_no: string;
+      cells: Record<string, Mark>;
+      /** Reason a teacher recorded for a date (any status), keyed like `cells`. */
+      notes: Record<string, string>;
+      pct: number | null;
+    }[];
   }[];
+  /** Every record in the range with a reason (present, late or absent), newest first. */
+  reasons: ReasonRow[];
+};
+
+export type ReasonRow = {
+  date: string;
+  batch: string;
+  student_id: string;
+  name: string;
+  roll_no: string;
+  parent_phone: string;
+  status: "present" | "late" | "absent";
+  reason: string;
+  by: string | null;
 };
 
 const pct = (attended: number, held: number) => (held ? Math.round((attended / held) * 1000) / 10 : null);
@@ -78,7 +100,13 @@ export async function buildReport(
   const batchIds = batches.map((b) => b.id);
 
   type Session = { id: string; batch_id: string; session_date: string };
-  type Att = { session_id: string; student_id: string; status: "present" | "late" | "absent" };
+  type Att = {
+    session_id: string;
+    student_id: string;
+    status: "present" | "late" | "absent";
+    note: string | null;
+    staff: { name: string } | null;
+  };
   type Member = { batch_id: string; students: { id: string; name: string; roll_no: string; parent_phone: string; active: boolean } };
 
   const sessions = batchIds.length
@@ -101,7 +129,7 @@ export async function buildReport(
       ...(await fetchAll<Att>((a, b) =>
         db
           .from("attendance")
-          .select("session_id, student_id, status")
+          .select("session_id, student_id, status, note, staff:marked_by(name)")
           .in("session_id", ids)
           .is("guest_status", null) // guests never count toward a batch (or towards "held")
           .range(a, b),
@@ -126,6 +154,10 @@ export async function buildReport(
     if (!markBySession.has(a.session_id)) markBySession.set(a.session_id, new Map());
     markBySession.get(a.session_id)!.set(a.student_id, a.status);
   }
+  const noteOf = new Map<string, { note: string; by: string | null }>(); // "session:student" → reason + who marked
+  for (const a of attendance) {
+    if (a.note?.trim()) noteOf.set(`${a.session_id}:${a.student_id}`, { note: a.note.trim(), by: a.staff?.name ?? null });
+  }
   const held = sessions.filter((s) => markBySession.has(s.id));
   const heldByBatch = new Map<string, Session[]>();
   for (const s of held) heldByBatch.set(s.batch_id, [...(heldByBatch.get(s.batch_id) ?? []), s]);
@@ -135,6 +167,7 @@ export async function buildReport(
   const dayAgg = new Map<string, { attended: number; total: number }>();
   const batchAgg = new Map<string, { attended: number; total: number }>();
 
+  const reasons: ReasonRow[] = [];
   const registers: Report["registers"] = batches.map((b) => {
     const bSessions = heldByBatch.get(b.id) ?? [];
     const dates = bSessions.map((s) => s.session_date);
@@ -144,10 +177,26 @@ export async function buildReport(
       .sort((x, y) => x.roll_no.localeCompare(y.roll_no, undefined, { numeric: true }))
       .map((st) => {
         const cells: Record<string, Mark> = {};
+        const notes: Record<string, string> = {};
         let attended = 0;
         for (const s of bSessions) {
           const mark: Mark = markBySession.get(s.id)?.get(st.id) ?? "unmarked";
           cells[s.session_date] = mark;
+          const note = noteOf.get(`${s.id}:${st.id}`);
+          if (note && mark !== "unmarked") {
+            notes[s.session_date] = note.note;
+            reasons.push({
+              date: s.session_date,
+              batch: b.name,
+              student_id: st.id,
+              name: st.name,
+              roll_no: st.roll_no,
+              parent_phone: st.parent_phone,
+              status: mark,
+              reason: note.note,
+              by: note.by,
+            });
+          }
           const ok = mark === "present" || mark === "late";
           if (ok) attended++;
 
@@ -176,7 +225,7 @@ export async function buildReport(
             .set(st.id, { id: st.id, name: st.name, roll_no: st.roll_no, parent_phone: st.parent_phone, batches: [], held: 0, present: 0, late: 0, absent: 0, unmarked: 0, pct: null, extra: 0 })
             .get(st.id)!;
         if (!row.batches.includes(batchName.get(b.id)!)) row.batches.push(batchName.get(b.id)!);
-        return { id: st.id, name: st.name, roll_no: st.roll_no, cells, pct: pct(attended, bSessions.length) };
+        return { id: st.id, name: st.name, roll_no: st.roll_no, cells, notes, pct: pct(attended, bSessions.length) };
       });
     return { batch: b, dates, rows };
   });
@@ -225,6 +274,7 @@ export async function buildReport(
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, d]) => ({ date, pct: pct(d.attended, d.total), marks: d.total })),
     registers,
+    reasons: reasons.sort((a, b) => b.date.localeCompare(a.date) || a.batch.localeCompare(b.batch) || a.name.localeCompare(b.name)),
   };
 }
 

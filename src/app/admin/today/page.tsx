@@ -233,7 +233,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                     <input type="hidden" name="batch_id" value={batch.id} />
                     <input type="hidden" name="date" value={date} />
                     <input type="hidden" name="student_id" value={s.id} />
-                    <input name="note" placeholder="Reason (optional)" className={`${ui.input} w-40 py-1.5`} />
+                    <input
+                      name="note"
+                      placeholder="Reason (optional)"
+                      defaultValue={r?.note ?? ""}
+                      aria-label={`Reason for ${s.name}`}
+                      className={`${ui.input} w-40 py-1.5`}
+                    />
                     <MarkButton status="present" current={r?.status} />
                     <MarkButton status="late" current={r?.status} />
                     <MarkButton status="absent" current={r?.status} />

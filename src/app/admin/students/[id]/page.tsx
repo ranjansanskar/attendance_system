@@ -16,6 +16,9 @@ type Rec = {
   gps_distance_m: number | null;
   face_score: number | null;
   selfie_path: string | null;
+  /** Reason a teacher recorded when marking (any status). */
+  note: string | null;
+  staff: { name: string } | null;
   /** Set for a guest visit to another batch (additional class); null for the student's own batches. */
   guest_status: "approved" | "pending" | "rejected" | null;
   batch_sessions: { session_date: string; batches: { name: string } };
@@ -44,7 +47,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
     supabase
       .from("attendance")
       .select(
-        "id, status, method, checked_in_at, gps_distance_m, face_score, selfie_path, guest_status, batch_sessions(session_date, batches(name))",
+        "id, status, method, checked_in_at, gps_distance_m, face_score, selfie_path, note, guest_status, staff:marked_by(name), batch_sessions(session_date, batches(name))",
       )
       .eq("student_id", id)
       .order("created_at", { ascending: false })
@@ -166,6 +169,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
                   <th className={ui.th}>Status</th>
                   <th className={ui.th}>Time</th>
                   <th className={ui.th}>Method</th>
+                  <th className={ui.th}>Reason</th>
                   <th className={ui.th}>Distance</th>
                   <th className={ui.th}>Face match</th>
                   <th className={ui.th}>Selfie</th>
@@ -194,6 +198,16 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
                     </td>
                     <td className={ui.td}>{r.checked_in_at ? formatClockIST(r.checked_in_at) : "—"}</td>
                     <td className={ui.td}>{r.method}</td>
+                    <td className={`${ui.td} max-w-56`}>
+                      {r.note ? (
+                        <>
+                          {r.note}
+                          {r.staff && <span className={`${ui.muted} block text-xs`}>by {r.staff.name}</span>}
+                        </>
+                      ) : (
+                        <span className="text-zinc-400">—</span>
+                      )}
+                    </td>
                     <td className={ui.td}>{r.gps_distance_m != null ? `${Math.round(r.gps_distance_m)} m` : "—"}</td>
                     <td className={ui.td}>{r.face_score != null ? `${Math.round(r.face_score * 100)}%` : "—"}</td>
                     <td className={ui.td}>

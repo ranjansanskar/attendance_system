@@ -238,10 +238,20 @@ export async function markManually(
 
   const { data: existing } = await db
     .from("attendance")
-    .select("id, checked_in_at")
+    .select("id, status, checked_in_at")
     .eq("session_id", session.id)
     .eq("student_id", input.studentId)
     .maybeSingle();
+
+  // Same status, only the reason changes (e.g. a reason for a student who checked in by phone):
+  // keep how they checked in, just save the reason.
+  if (existing && existing.status === input.status) {
+    const { error } = await db
+      .from("attendance")
+      .update({ note: input.note ?? null, marked_by: input.staffId }) // marked_by = who wrote the reason
+      .eq("id", existing.id);
+    return error ? { ok: false, error: error.message } : { ok: true };
+  }
 
   const row = {
     status: input.status,

@@ -12,6 +12,7 @@ import type { Mark, Report } from "@/lib/reports";
 export type ExportMeta = { institute: string; batchLabel: string; minPct: number };
 
 const LETTER: Record<Mark, string> = { present: "P", late: "L", absent: "A", unmarked: "-" };
+const STATUS_WORD = { present: "Present", late: "Late", absent: "Absent" } as const;
 const shortDate = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const pctText = (p: number | null) => (p === null ? "-" : `${p}%`);
@@ -80,10 +81,24 @@ export async function reportToXlsx(r: Report, meta: ExportMeta): Promise<Buffer>
   }
   b.columns.forEach((c, i) => (c.width = [30, 44, 13, 13][i]));
 
+  // ---- Reasons: every record with a reason a teacher recorded (any status) ----
+  const rs = wb.addWorksheet(sheetName("Reasons", used), { views: [{ state: "frozen", ySplit: 2 }] });
+  rs.addRow([r.reasons.length ? "Reasons recorded by teachers, newest first" : "No reasons recorded in this period"]).font = { bold: true };
+  const rh = rs.addRow(["Date", "Roll no", "Name", "Parent phone", "Batch", "Status", "Reason", "Marked by"]);
+  rh.font = { bold: true };
+  rh.eachCell((c) => (c.fill = HEAD));
+  for (const x of r.reasons) {
+    const row = rs.addRow([shortDate(x.date), x.roll_no, x.name, formatPhone(x.parent_phone), x.batch, STATUS_WORD[x.status], x.reason, x.by ?? ""]);
+    row.getCell(7).alignment = { wrapText: true, vertical: "top" };
+    if (x.status === "absent") row.getCell(6).fill = RED;
+    else if (x.status === "late") row.getCell(6).fill = AMBER;
+  }
+  rs.columns.forEach((c, i) => (c.width = [10, 16, 26, 17, 26, 10, 50, 18][i]));
+
   // ---- Registers ----
   for (const reg of r.registers) {
     const w = wb.addWorksheet(sheetName(reg.batch.name, used), { views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
-    w.addRow([`${reg.batch.name} (${reg.batch.timings}): P = present, L = late, A = absent, - = not marked`]).font = {
+    w.addRow([`${reg.batch.name} (${reg.batch.timings}): P = present, L = late, A = absent, - = not marked. A red corner = reason recorded (hover)`]).font = {
       bold: true,
     };
     const h = w.addRow(["Roll no", "Name", ...reg.dates.map(shortDate), "Attendance %"]);
@@ -97,6 +112,7 @@ export async function reportToXlsx(r: Report, meta: ExportMeta): Promise<Buffer>
         cell.alignment = { horizontal: "center" };
         if (row.cells[d] === "absent" || row.cells[d] === "unmarked") cell.fill = RED;
         else if (row.cells[d] === "late") cell.fill = AMBER;
+        if (row.notes[d]) cell.note = row.notes[d]; // hover to see the reason
       });
     }
     w.getColumn(1).width = 16;
@@ -181,6 +197,33 @@ export function reportToPdf(r: Report, meta: ExportMeta): Buffer {
         if (d.section !== "body" || d.column.index === 0) return;
         if (d.cell.raw === "A" || d.cell.raw === "-") d.cell.styles.textColor = [200, 30, 30];
         if (d.cell.raw === "L") d.cell.styles.textColor = [180, 110, 0];
+      },
+    });
+  }
+
+  if (r.reasons.length) {
+    doc.addPage("a4", "portrait");
+    doc.setFontSize(12);
+    doc.text("Reasons recorded by teachers", 40, 40);
+    autoTable(doc, {
+      startY: 52,
+      head: [["Date", "Roll no", "Name", "Batch", "Status", "Reason", "Marked by"]],
+      body: r.reasons.map((x) => [
+        shortDate(x.date),
+        ascii(x.roll_no),
+        ascii(x.name),
+        ascii(x.batch),
+        STATUS_WORD[x.status],
+        ascii(x.reason),
+        ascii(x.by ?? ""),
+      ]),
+      styles: { fontSize: 8, cellPadding: 3, valign: "top" },
+      headStyles: { fillColor: [37, 99, 235] },
+      columnStyles: { 0: { cellWidth: 42 }, 4: { cellWidth: 44 }, 5: { cellWidth: 150 } },
+      didParseCell: (d) => {
+        if (d.section !== "body" || d.column.index !== 4) return;
+        if (d.cell.raw === "Absent") d.cell.styles.textColor = [200, 30, 30];
+        if (d.cell.raw === "Late") d.cell.styles.textColor = [180, 110, 0];
       },
     });
   }
