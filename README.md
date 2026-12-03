@@ -336,3 +336,15 @@ selfies, warns if the face looks like another student, and lets the reviewer rej
 
 **Setup:** Supabase → SQL Editor → run [`supabase/migrations/0009_face_requests.sql`](supabase/migrations/0009_face_requests.sql)
 **before** deploying the new code.
+
+## Several centres
+
+Each batch belongs to one **centre**, and phone check-in only works within that centre's radius (instead of the
+single location in Settings). Only admins add or edit centres: **Settings → Centres** (name, address, map location,
+radius). A centre can't be deleted while batches use it. Choose a batch's centre on its page; the Batches list shows
+each batch's centre once there is more than one.
+
+**Setup:** Supabase → SQL Editor → run [`supabase/migrations/0010_centres.sql`](supabase/migrations/0010_centres.sql).
+It creates **Main centre** from the current Settings location and puts every batch in it, so nothing changes until
+you add more centres. Rename Main centre (e.g. to Kaushambi), add the others and set each batch's centre. Until the
+migration runs, the app keeps using the Settings location.

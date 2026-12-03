@@ -11,6 +11,7 @@ export type BatchValues = {
   schedule: Schedule;
   late_after_min: number;
   absent_after_min: number;
+  centre_id?: string | null;
 };
 
 const EMPTY: BatchValues = {
@@ -25,10 +26,13 @@ export function BatchForm({
   action,
   initial = EMPTY,
   submitLabel,
+  centres = null,
 }: {
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   initial?: BatchValues;
   submitLabel: string;
+  /** null = centres not set up yet (no centre field). */
+  centres?: { id: string; name: string }[] | null;
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const [rules, setRules] = useState<Schedule>(() =>
@@ -51,6 +55,28 @@ export function BatchForm({
     <form action={formAction} className="space-y-4">
       {state?.error && <p className={ui.error}>{state.error}</p>}
       {state?.ok && <p className={ui.success}>{state.ok}</p>}
+      {centres && centres.length > 0 && (
+        <div className="max-w-sm">
+          <label className={ui.label} htmlFor="centre_id">Centre</label>
+          <select
+            className={ui.input}
+            id="centre_id"
+            name="centre_id"
+            required
+            defaultValue={initial.centre_id ?? (centres.length === 1 ? centres[0].id : "")}
+          >
+            <option value="" disabled>
+              Choose the centre…
+            </option>
+            {centres.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <p className={`${ui.muted} mt-1 text-xs`}>Phone check-in for this batch only works at this centre.</p>
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className={ui.label}>Batch name</label>

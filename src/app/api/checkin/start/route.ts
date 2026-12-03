@@ -7,6 +7,7 @@ import { distanceMetres } from "@/lib/geo";
 import { findCurrentBatch } from "@/lib/checkin";
 import { countEnrolled, getFaceSettings } from "@/lib/face";
 import { issueTicket } from "@/lib/checkin-ticket";
+import { locationForBatch } from "@/lib/centre";
 
 const Body = z.object({
   token: z.string().min(1).max(100),
@@ -40,25 +41,25 @@ export async function POST(request: Request) {
   }
 
   const db = createAdminClient();
-  const { data: settings } = await db.from("app_settings").select("latitude, longitude, radius_m").eq("id", 1).single();
 
+  // The batch decides where the student must be: its centre. Fail early (before the selfie) if there's no batch.
+  const current = await findCurrentBatch(db, ctx.student.id, new Date(), qr.batchId);
+  if ("error" in current) return fail(current.error);
+
+  const place = await locationForBatch(db, current.batch.id);
   let gpsDistanceM: number | null = null;
-  if (settings?.latitude != null && settings?.longitude != null) {
+  if (place?.latitude != null && place.longitude != null) {
     if (lat == null || lng == null) {
       return fail("Location is needed to check in. Allow location access for this site and try again.");
     }
-    gpsDistanceM = Math.round(distanceMetres(lat, lng, settings.latitude, settings.longitude));
+    gpsDistanceM = Math.round(distanceMetres(lat, lng, place.latitude, place.longitude));
     const allowance = Math.min(accuracy ?? 0, MAX_ACCURACY_ALLOWANCE_M);
-    if (gpsDistanceM - allowance > settings.radius_m) {
+    if (gpsDistanceM - allowance > place.radius_m) {
       return fail(
-        `You appear to be ${gpsDistanceM} m from the institute. Check in from inside the institute. If you are inside, turn on precise location and try again.`,
+        `You appear to be ${gpsDistanceM} m from ${place.name}, where ${current.batch.name} meets. Check in from inside that centre. If you are inside, turn on precise location and try again.`,
       );
     }
   }
-
-  // Fail early (before the selfie) if there's no batch to check in to.
-  const current = await findCurrentBatch(db, ctx.student.id, new Date(), qr.batchId);
-  if ("error" in current) return fail(current.error);
 
   const face = await getFaceSettings(db);
   const enrolled = face.mode === "off" ? 0 : await countEnrolled(db, ctx.student.id);

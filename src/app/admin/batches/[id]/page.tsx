@@ -8,6 +8,7 @@ import { SessionForm } from "../session-form";
 import { mergeBatch, setBatchActive, setBatchTeachers, setSessionStatus, updateBatch } from "../actions";
 import { MergeForm } from "../merge-form";
 import { formatSchedule, type Schedule } from "@/lib/schedule";
+import { listCentres } from "@/lib/centre";
 
 export default async function BatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -57,6 +58,8 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     .map((m) => m.students)
     .sort((a, b) => a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }));
   const isAdmin = staff.role === "admin";
+  const centres = await listCentres(supabase); // null before centres are set up (migration 0010)
+  const centreName = centres?.find((c) => c.id === (batch as { centre_id?: string | null }).centre_id)?.name;
   const assigned = ((assignedRows ?? []) as unknown as { staff_id: string; staff: { name: string } | null }[]);
   const assignedIds = new Set(assigned.map((a) => a.staff_id));
   // Teachers first, then admins (who can also teach a batch).
@@ -72,6 +75,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         {!batch.active && <span className="rounded bg-zinc-200 px-2 py-0.5 text-xs dark:bg-zinc-800">Inactive</span>}
       </div>
       <p className={ui.muted}>
+        {centreName && `${centreName} · `}
         {formatSchedule(batch.schedule as Schedule)}
         {assigned.length > 0 && ` · Teacher${assigned.length > 1 ? "s" : ""}: ${assigned.map((a) => a.staff?.name).filter(Boolean).join(", ")}`}
       </p>
@@ -113,7 +117,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
       {isAdmin && (
         <section className={ui.card}>
           <h2 className={`${ui.h2} mb-4`}>Details</h2>
-          <BatchForm action={updateBatch.bind(null, id)} initial={batch as BatchValues} submitLabel="Save changes" />
+          <BatchForm action={updateBatch.bind(null, id)} initial={batch as BatchValues} submitLabel="Save changes" centres={centres} />
           <form action={setBatchActive.bind(null, id, !batch.active)} className="mt-4">
             <button className={batch.active ? ui.buttonDanger : ui.buttonSecondary}>
               {batch.active ? "Deactivate batch" : "Reactivate batch"}

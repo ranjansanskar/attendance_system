@@ -13,7 +13,8 @@ type Settings = {
   face_threshold: number;
 };
 
-export function SettingsForm({ initial }: { initial: Settings }) {
+/** showLocation: the single institute location, used only until centres are set up (migration 0010). */
+export function SettingsForm({ initial, showLocation = true }: { initial: Settings; showLocation?: boolean }) {
   const [state, action, pending] = useActionState(saveSettings, undefined);
   return (
     <form action={action} className="space-y-4">
@@ -23,6 +24,9 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         <label className={ui.label}>Institute name (used in WhatsApp messages)</label>
         <input className={ui.input} name="institute_name" defaultValue={initial.institute_name} required />
       </div>
+      {showLocation && (
+      <>
+      <input type="hidden" name="has_location" value="1" />
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
           <label className={ui.label}>Latitude</label>
@@ -41,6 +45,8 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         To get the coordinates: open Google Maps, long-press the institute&apos;s entrance, and copy the two numbers shown.
         Phone check-ins farther than the radius are rejected (from Phase 2).
       </p>
+      </>
+      )}
       <div className="grid gap-4 border-t border-zinc-200 pt-4 sm:grid-cols-2 dark:border-zinc-800">
         <div>
           <label className={ui.label}>Face check on phone check-in</label>
