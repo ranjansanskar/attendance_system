@@ -9,6 +9,7 @@ export type StudentRow = {
   id: string;
   name: string;
   roll_no: string;
+  parent_phone: string;
   batches: string[];
   held: number; // classes held in the student's batches
   present: number;
@@ -78,7 +79,7 @@ export async function buildReport(
 
   type Session = { id: string; batch_id: string; session_date: string };
   type Att = { session_id: string; student_id: string; status: "present" | "late" | "absent" };
-  type Member = { batch_id: string; students: { id: string; name: string; roll_no: string; active: boolean } };
+  type Member = { batch_id: string; students: { id: string; name: string; roll_no: string; parent_phone: string; active: boolean } };
 
   const sessions = batchIds.length
     ? await fetchAll<Session>((a, b) =>
@@ -112,7 +113,7 @@ export async function buildReport(
     ? await fetchAll<Member>((a, b) =>
         db
           .from("student_batches")
-          .select("batch_id, students!inner(id, name, roll_no, active)")
+          .select("batch_id, students!inner(id, name, roll_no, parent_phone, active)")
           .in("batch_id", batchIds)
           .eq("students.active", true)
           .range(a, b),
@@ -153,7 +154,7 @@ export async function buildReport(
           const row =
             studentMap.get(st.id) ??
             studentMap
-              .set(st.id, { id: st.id, name: st.name, roll_no: st.roll_no, batches: [], held: 0, present: 0, late: 0, absent: 0, unmarked: 0, pct: null, extra: 0 })
+              .set(st.id, { id: st.id, name: st.name, roll_no: st.roll_no, parent_phone: st.parent_phone, batches: [], held: 0, present: 0, late: 0, absent: 0, unmarked: 0, pct: null, extra: 0 })
               .get(st.id)!;
           row.held++;
           row[mark]++;
@@ -172,7 +173,7 @@ export async function buildReport(
         const row =
           studentMap.get(st.id) ??
           studentMap
-            .set(st.id, { id: st.id, name: st.name, roll_no: st.roll_no, batches: [], held: 0, present: 0, late: 0, absent: 0, unmarked: 0, pct: null, extra: 0 })
+            .set(st.id, { id: st.id, name: st.name, roll_no: st.roll_no, parent_phone: st.parent_phone, batches: [], held: 0, present: 0, late: 0, absent: 0, unmarked: 0, pct: null, extra: 0 })
             .get(st.id)!;
         if (!row.batches.includes(batchName.get(b.id)!)) row.batches.push(batchName.get(b.id)!);
         return { id: st.id, name: st.name, roll_no: st.roll_no, cells, pct: pct(attended, bSessions.length) };

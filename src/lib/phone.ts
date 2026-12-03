@@ -26,3 +26,10 @@ export function defaultPinFromPhone(e164: string): string | null {
   const pin = national.slice(0, 6);
   return /^\d{6}$/.test(pin) ? pin : null;
 }
+
+/** Readable form of a stored number: "+919876543210" → "+91 98765 43210". Other numbers are returned as stored. */
+export function formatPhone(e164: string | null | undefined): string {
+  if (!e164) return "";
+  const m = /^\+91(\d{5})(\d{5})$/.exec(e164);
+  return m ? `+91 ${m[1]} ${m[2]}` : e164;
+}

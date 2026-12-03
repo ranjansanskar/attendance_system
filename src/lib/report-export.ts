@@ -1,4 +1,5 @@
 import "server-only";
+import { formatPhone } from "@/lib/phone";
 import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
 import autoTableImport from "jspdf-autotable";
@@ -45,13 +46,14 @@ export async function reportToXlsx(r: Report, meta: ExportMeta): Promise<Buffer>
     color: { argb: "FF6B7280" },
   };
   s.addRow([]);
-  const header = s.addRow(["Roll no", "Name", "Batches", "Classes held", "Present", "Late", "Absent", "Not marked", "Attendance %", "Additional classes"]);
+  const header = s.addRow(["Roll no", "Name", "Parent phone", "Batches", "Classes held", "Present", "Late", "Absent", "Not marked", "Attendance %", "Additional classes"]);
   header.font = { bold: true };
   header.eachCell((c) => (c.fill = HEAD));
   for (const st of [...r.students].sort((a, b) => a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }))) {
     const row = s.addRow([
       st.roll_no,
       st.name,
+      formatPhone(st.parent_phone),
       st.batches.join(", "),
       st.held,
       st.present,
@@ -61,10 +63,10 @@ export async function reportToXlsx(r: Report, meta: ExportMeta): Promise<Buffer>
       st.pct === null ? null : st.pct / 100,
       st.extra,
     ]);
-    row.getCell(9).numFmt = "0.0%";
+    row.getCell(10).numFmt = "0.0%";
     if (st.pct !== null && st.pct < meta.minPct) row.eachCell((c) => (c.fill = RED));
   }
-  s.columns.forEach((c, i) => (c.width = [16, 26, 34, 13, 9, 7, 9, 11, 13, 13][i]));
+  s.columns.forEach((c, i) => (c.width = [16, 26, 17, 34, 13, 9, 7, 9, 11, 13, 18][i]));
   s.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6, column: 9 } };
 
   // ---- By batch ----
@@ -127,10 +129,11 @@ export function reportToPdf(r: Report, meta: ExportMeta): Buffer {
   const students = [...r.students].sort((a, b) => a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }));
   autoTable(doc, {
     startY: 110,
-    head: [["Roll no", "Name", "Batches", "Held", "P", "L", "A", "N/M", "%", "Addl. classes"]],
+    head: [["Roll no", "Name", "Parent phone", "Batches", "Held", "P", "L", "A", "N/M", "%", "Addl. classes"]],
     body: students.map((s) => [
       ascii(s.roll_no),
       ascii(s.name),
+      formatPhone(s.parent_phone),
       ascii(s.batches.join(", ")),
       s.held,
       s.present,
@@ -142,9 +145,9 @@ export function reportToPdf(r: Report, meta: ExportMeta): Buffer {
     ]),
     styles: { fontSize: 8, cellPadding: 3 },
     headStyles: { fillColor: [37, 99, 235] },
-    columnStyles: { 2: { cellWidth: 130 }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" }, 7: { halign: "right" }, 8: { halign: "right", fontStyle: "bold" } },
+    columnStyles: { 2: { cellWidth: 72 }, 3: { cellWidth: 100 }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" }, 7: { halign: "right" }, 8: { halign: "right" }, 9: { halign: "right", fontStyle: "bold" }, 10: { halign: "right" } },
     didParseCell: (d) => {
-      if (d.section === "head" && d.column.index >= 3) d.cell.styles.halign = "right";
+      if (d.section === "head" && d.column.index >= 4) d.cell.styles.halign = "right";
       if (d.section !== "body") return;
       const s = students[d.row.index];
       if (s.pct !== null && s.pct < meta.minPct) d.cell.styles.textColor = [200, 30, 30];

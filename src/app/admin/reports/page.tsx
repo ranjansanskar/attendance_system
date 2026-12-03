@@ -3,6 +3,7 @@ import { allowedBatchIds, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildReport, parseRange, type Report } from "@/lib/reports";
 import { todayIST } from "@/lib/time";
+import { formatPhone } from "@/lib/phone";
 import { ui } from "@/components/ui";
 
 export const metadata = { title: "Reports" };
@@ -162,6 +163,7 @@ function StudentTable({ rows, min }: { rows: Report["students"]; min: number }) 
         <thead>
           <tr>
             <th className={ui.th}>Student</th>
+            <th className={ui.th}>Parent phone</th>
             <th className={ui.th}>Batches</th>
             <th className={`${ui.th} text-right`}>Classes</th>
             <th className={`${ui.th} text-right`}>Present</th>
@@ -179,6 +181,11 @@ function StudentTable({ rows, min }: { rows: Report["students"]; min: number }) 
               <td className={ui.td}>
                 <Link href={`/admin/students/${s.id}`} className="underline">{s.name}</Link>
                 <span className={`${ui.muted} ml-2`}>#{s.roll_no}</span>
+              </td>
+              <td className={`${ui.td} whitespace-nowrap tabular-nums`}>
+                <a href={`tel:${s.parent_phone}`} className="underline decoration-zinc-300 underline-offset-2">
+                  {formatPhone(s.parent_phone)}
+                </a>
               </td>
               <td className={`${ui.td} text-xs`}>{s.batches.join(", ")}</td>
               <td className={`${ui.td} text-right tabular-nums`}>{s.held}</td>
