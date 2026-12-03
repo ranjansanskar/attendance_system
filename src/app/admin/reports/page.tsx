@@ -4,7 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { buildReport, parseRange, type Report } from "@/lib/reports";
 import { todayIST } from "@/lib/time";
 import { formatPhone } from "@/lib/phone";
-import { chipBase, statusChip, statusLabel, statusSymbol, ui } from "@/components/ui";
+import { ui } from "@/components/ui";
+import { ReasonsTable } from "./reasons-table";
 
 export const metadata = { title: "Reports" };
 export const dynamic = "force-dynamic";
@@ -127,42 +128,7 @@ export default async function ReportsPage({
               Attendance page.
             </p>
           ) : (
-            <div className="mt-3 overflow-x-auto">
-              <table className={ui.table}>
-                <thead>
-                  <tr>
-                    <th className={ui.th}>Date</th>
-                    <th className={ui.th}>Student</th>
-                    <th className={ui.th}>Batch</th>
-                    <th className={ui.th}>Status</th>
-                    <th className={ui.th}>Reason</th>
-                    <th className={ui.th}>Marked by</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.reasons.slice(0, 300).map((x, i) => (
-                    <tr key={i}>
-                      <td className={`${ui.td} whitespace-nowrap`}>{shortDate(x.date)}</td>
-                      <td className={ui.td}>
-                        <Link href={`/admin/students/${x.student_id}`} className="underline">{x.name}</Link>
-                        <span className={`${ui.muted} ml-2`}>#{x.roll_no}</span>
-                      </td>
-                      <td className={`${ui.td} text-xs`}>{x.batch}</td>
-                      <td className={ui.td}>
-                        <span className={`${chipBase} ${statusChip[x.status]}`}>
-                          {statusSymbol[x.status]} {statusLabel[x.status]}
-                        </span>
-                      </td>
-                      <td className={ui.td}>{x.reason}</td>
-                      <td className={`${ui.td} text-xs`}>{x.by ?? "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {report.reasons.length > 300 && (
-                <p className={`${ui.muted} mt-2`}>Showing the newest 300. Download Excel for all {report.reasons.length}.</p>
-              )}
-            </div>
+            <ReasonsTable reasons={report.reasons} from={from} to={to} />
           )}
         </details>
       </section>
