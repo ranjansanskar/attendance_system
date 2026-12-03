@@ -6,6 +6,8 @@ import { batchesOnDay, type Schedule } from "@/lib/schedule";
 import { ui } from "@/components/ui";
 import { DayTimeline, type TimelineBatch } from "./day-timeline";
 import { reviewGuest } from "./today/guest-actions";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingFaceRequestCount } from "@/lib/face-review";
 
 type Batch = {
   id: string;
@@ -25,6 +27,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     .eq("guest_status", "pending")
     .order("checked_in_at", { ascending: false })
     .limit(30);
+  const faceReviews = await pendingFaceRequestCount(createAdminClient());
   const pending = (pendingRows ?? []) as unknown as {
     id: string;
     checked_in_at: string | null;
@@ -81,6 +84,17 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-6">
       {error === "admin-only" && <p className={ui.error}>Only admins can do that.</p>}
+      {faceReviews > 0 && (
+        <Link
+          href="/admin/faces"
+          className="flex items-center justify-between gap-3 rounded-2xl bg-blue-100 px-4 py-3 text-sm font-medium text-blue-900 dark:bg-blue-950 dark:text-blue-100"
+        >
+          <span>
+            <b>{faceReviews}</b> face registration{faceReviews === 1 ? "" : "s"} from students waiting for your review
+          </span>
+          <span className="font-semibold underline">Review →</span>
+        </Link>
+      )}
       {pending.length > 0 && (
         <section className={`${ui.card} space-y-3 shadow-[0_0_0_1.5px_rgb(250_141_3/0.6)]`}>
           <div>

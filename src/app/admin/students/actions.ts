@@ -25,7 +25,6 @@ const StudentSchema = z.object({
   parent_phone: phone,
   student_phone: phone.optional(),
   checkin_method: z.enum(["phone", "kiosk"]),
-  consent: z.boolean(),
   batch_ids: z.array(z.string().uuid()),
 });
 
@@ -37,7 +36,6 @@ function parseStudent(formData: FormData) {
     parent_phone: formData.get("parent_phone"),
     student_phone: formData.get("student_phone") || undefined,
     checkin_method: formData.get("checkin_method"),
-    consent: formData.get("consent") === "on",
     batch_ids: formData.getAll("batch_ids"),
   });
 }
@@ -69,11 +67,11 @@ export async function createStudent(_prev: ActionState, formData: FormData): Pro
   const { supabase } = await requireAdmin();
   const parsed = parseStudent(formData);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const { batch_ids, consent, ...fields } = parsed.data;
+  const { batch_ids, ...fields } = parsed.data;
 
   const { data, error } = await supabase
     .from("students")
-    .insert({ ...fields, consent_at: consent ? new Date().toISOString() : null, ...(await defaultPinFields(fields.parent_phone)) })
+    .insert({ ...fields, ...(await defaultPinFields(fields.parent_phone)) })
     .select("id")
     .single();
   if (error) return dbError(error.message);
@@ -89,15 +87,11 @@ export async function updateStudent(id: string, _prev: ActionState, formData: Fo
   const { supabase } = await requireAdmin();
   const parsed = parseStudent(formData);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const { batch_ids, consent, ...fields } = parsed.data;
-
-  // Keep the original consent date if it was already recorded.
-  const { data: existing } = await supabase.from("students").select("consent_at").eq("id", id).single();
-  const consent_at = consent ? (existing?.consent_at ?? new Date().toISOString()) : null;
+  const { batch_ids, ...fields } = parsed.data;
 
   const { error } = await supabase
     .from("students")
-    .update({ ...fields, parent_name: fields.parent_name ?? null, student_phone: fields.student_phone ?? null, consent_at })
+    .update({ ...fields, parent_name: fields.parent_name ?? null, student_phone: fields.student_phone ?? null })
     .eq("id", id);
   if (error) return dbError(error.message);
 
@@ -173,7 +167,7 @@ export async function generateMissingPins(_prev: BulkPinResult): Promise<BulkPin
 
 /**
  * Bulk import / update from CSV. Header row required. Columns (any order):
- * roll_no, name, parent_phone, parent_name, student_phone, batches (names separated by ";"), checkin_method (phone|kiosk), consent (yes|no)
+ * roll_no, name, parent_phone, parent_name, student_phone, batches (names separated by ";"), checkin_method (phone|kiosk)
  * Existing students (same roll_no) are updated.
  */
 export async function importStudents(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -199,8 +193,6 @@ export async function importStudents(_prev: ActionState, formData: FormData): Pr
   const errors: string[] = [];
   const valid: { record: Record<string, string | null>; batchIds: string[] | null }[] = [];
   const seen = new Set<string>();
-  const hasConsent = col("consent") !== -1;
-  const now = new Date().toISOString();
 
   rows.slice(1).forEach((r, i) => {
     const line = i + 2;
@@ -220,14 +212,6 @@ export async function importStudents(_prev: ActionState, formData: FormData): Pr
     const method = (get("checkin_method") || "phone").toLowerCase();
     if (method !== "phone" && method !== "kiosk") return errors.push(`Line ${line}: checkin_method must be phone or kiosk.`);
 
-    let consent_at: string | null = null;
-    if (hasConsent) {
-      const raw = get("consent").trim().toLowerCase();
-      if (raw === "yes" || raw === "true" || raw === "1" || raw === "y") consent_at = now;
-      else if (raw === "" || raw === "no" || raw === "false" || raw === "0" || raw === "n") consent_at = null;
-      else return errors.push(`Line ${line}: consent must be yes or no.`);
-    }
-
     let batchIds: string[] | null = null; // null = column absent, leave batches unchanged
     if (col("batches") !== -1) {
       const names = get("batches").split(/[;|]/).map((s) => s.trim()).filter(Boolean);
@@ -244,7 +228,6 @@ export async function importStudents(_prev: ActionState, formData: FormData): Pr
         parent_name: get("parent_name") || null,
         student_phone,
         checkin_method: method,
-        ...(hasConsent ? { consent_at } : {}),
       },
       batchIds,
     });

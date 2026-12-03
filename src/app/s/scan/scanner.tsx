@@ -378,8 +378,8 @@ export function Scanner({ initialToken }: { initialToken: string | null }) {
               <div>
                 <p className="font-bold text-zinc-900 dark:text-zinc-100">Your face isn&apos;t registered yet</p>
                 <p className="mt-1 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-                  {phase.guest === "pending" ? "" : "Your attendance is marked. "}Please meet the admin at the office to
-                  register your face, so future check-ins can use the selfie check.
+                  {phase.guest === "pending" ? "" : "Your attendance is marked. "}Register it from your home screen
+                  (&ldquo;Register your face&rdquo;); a teacher checks the photos. You can also ask at the office.
                 </p>
               </div>
             </div>

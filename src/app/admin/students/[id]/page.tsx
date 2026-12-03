@@ -29,7 +29,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
     supabase
       .from("students")
       .select(
-        "id, roll_no, name, parent_name, parent_phone, student_phone, checkin_method, consent_at, active, pin_set_at, pin_locked_until, student_batches(batch_id)",
+        "id, roll_no, name, parent_name, parent_phone, student_phone, checkin_method, active, pin_set_at, pin_locked_until, student_batches(batch_id)",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -56,6 +56,12 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
       .eq("source", "enrollment"),
   ]);
   if (!student) notFound();
+  const { data: faceRequest } = await createAdminClient()
+    .from("face_requests")
+    .select("status")
+    .eq("student_id", id)
+    .eq("status", "pending")
+    .maybeSingle();
 
   // Short-lived links to check-in selfies (private bucket).
   const selfiePaths = ((records ?? []) as { selfie_path: string | null }[])
@@ -130,6 +136,14 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
               {faceCount
                 ? `${faceCount} photo${faceCount === 1 ? "" : "s"} registered.${faceCount < 3 ? " Add at least 3 for reliable matching." : ""}`
                 : "No face registered yet."}
+              {faceRequest && (
+                <>
+                  {" "}
+                  <Link href="/admin/faces" className="font-semibold text-blue-600 underline dark:text-blue-300">
+                    The student registered their face: review it
+                  </Link>
+                </>
+              )}
             </p>
             <Link href={`/admin/students/${id}/face`} className={ui.buttonSecondary}>
               {faceCount ? "Manage face photos" : "Register face"}

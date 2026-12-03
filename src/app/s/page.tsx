@@ -7,6 +7,7 @@ import { Logo } from "@/components/logo";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
 import { attendanceStreak } from "@/lib/streak";
 import { usesDefaultPin } from "@/lib/pin";
+import { countEnrolled, getFaceSettings } from "@/lib/face";
 import { studentSignOut } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,8 @@ export default async function StudentHome() {
   const { date, weekday } = nowIST();
   const monthStart = `${date.slice(0, 7)}-01`;
 
-  const [{ data: batchRows }, { data: records }, streak, { data: guestRows }, { data: pinRow }] = await Promise.all([
+  const [{ data: batchRows }, { data: records }, streak, { data: guestRows }, { data: pinRow }, faceSettings, enrolledFaces, { data: faceReq }] =
+    await Promise.all([
     db
       .from("student_batches")
       .select("batches!inner(id, name, schedule, active)")
@@ -50,7 +52,29 @@ export default async function StudentHome() {
       .gte("batch_sessions.session_date", monthStart)
       .order("created_at", { ascending: false }),
     db.from("students").select("parent_phone, pin_hash").eq("id", student.id).single(),
+    getFaceSettings(db),
+    countEnrolled(db, student.id),
+    db
+      .from("face_requests")
+      .select("status, note, reviewed_at")
+      .eq("student_id", student.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
+  // Face registration card: invite, waiting, not approved, or (for 3 days) approved.
+  const faceCard =
+    faceSettings.mode === "off"
+      ? null
+      : enrolledFaces === 0
+        ? faceReq?.status === "pending"
+          ? "pending"
+          : faceReq?.status === "rejected"
+            ? "rejected"
+            : "invite"
+        : faceReq?.status === "approved" && faceReq.reviewed_at && Date.now() - Date.parse(faceReq.reviewed_at) < 3 * 86_400_000
+          ? "approved"
+          : null;
   const defaultPin = pinRow ? await usesDefaultPin(pinRow.parent_phone, pinRow.pin_hash) : false;
   const extras = (guestRows ?? []) as unknown as {
     guest_status: "approved" | "pending" | "rejected";
@@ -116,6 +140,46 @@ export default async function StudentHome() {
             You&apos;re still using the default PIN (your parent&apos;s phone number), which others can guess.
           </span>
         </Link>
+      )}
+
+      {faceCard === "invite" && (
+        <Link
+          href="/s/face"
+          className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-[0_0_0_1.5px_rgb(30_75_168/0.35)] dark:bg-zinc-900"
+        >
+          <FaceIcon />
+          <span className="text-sm text-zinc-700 dark:text-zinc-300">
+            <span className="block font-bold text-zinc-900 dark:text-zinc-100">Register your face</span>
+            Take 3 quick photos. A teacher checks them, then check-in uses your face.
+          </span>
+        </Link>
+      )}
+      {faceCard === "pending" && (
+        <p className="flex items-center gap-3 rounded-2xl bg-blue-100 p-4 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-100">
+          <FaceIcon />
+          <span>
+            <span className="block font-bold">Face photos sent</span>
+            Waiting for a teacher to review them.
+          </span>
+        </p>
+      )}
+      {faceCard === "rejected" && (
+        <Link href="/s/face" className="flex items-center gap-3 rounded-2xl bg-red-100 p-4 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
+          <FaceIcon />
+          <span>
+            <span className="block font-bold">Face photos not approved</span>
+            {faceReq?.note ? `${faceReq.note}. ` : ""}Tap to take them again.
+          </span>
+        </Link>
+      )}
+      {faceCard === "approved" && (
+        <p className={`${ui.success} flex items-center gap-3 rounded-2xl p-4`}>
+          <FaceIcon />
+          <span>
+            <span className="block font-bold">Face registered ✓</span>
+            A teacher approved your photos. Check-in now uses your face.
+          </span>
+        </p>
       )}
 
       <div>
@@ -281,5 +345,15 @@ export default async function StudentHome() {
         </section>
       )}
     </main>
+  );
+}
+
+function FaceIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+      <path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3" />
+      <circle cx="12" cy="11" r="3" />
+      <path d="M8 17c1-1.6 2.4-2.4 4-2.4s3 .8 4 2.4" />
+    </svg>
   );
 }

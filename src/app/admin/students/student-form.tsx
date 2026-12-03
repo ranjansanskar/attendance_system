@@ -10,7 +10,6 @@ export type StudentValues = {
   parent_phone: string;
   student_phone: string | null;
   checkin_method: "phone" | "kiosk";
-  consent_at: string | null;
   batch_ids: string[];
 };
 
@@ -21,7 +20,6 @@ const EMPTY: StudentValues = {
   parent_phone: "",
   student_phone: "",
   checkin_method: "phone",
-  consent_at: null,
   batch_ids: [],
 };
 
@@ -85,13 +83,6 @@ export function StudentForm({
           </div>
         )}
       </fieldset>
-      <label className="flex items-start gap-2 text-sm text-zinc-800 dark:text-zinc-200">
-        <input type="checkbox" name="consent" defaultChecked={!!initial.consent_at} className="mt-0.5" />
-        <span>
-          Signed consent form received (face data + WhatsApp messages)
-          {initial.consent_at && <span className={ui.muted}> · recorded {initial.consent_at.slice(0, 10)}</span>}
-        </span>
-      </label>
       <button className={ui.button} disabled={pending}>{pending ? "Saving…" : submitLabel}</button>
     </form>
   );

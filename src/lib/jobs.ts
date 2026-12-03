@@ -76,14 +76,14 @@ export async function markAbsentees(db: SupabaseClient, now = new Date()) {
 /**
  * Creates one alert per absent record of today's processed classes (auto-marked or marked absent by a
  * teacher). Alerts are created as "skipped" (kept for the record, never sent) when WhatsApp alerts are
- * turned off or the parent's consent isn't recorded.
+ * turned off. (Parents' consent is collected offline at the office.)
  */
 export async function queueAlerts(db: SupabaseClient, now = new Date()) {
   const { date } = nowIST(now);
   const s = await settings(db);
   const { data: absents } = await db
     .from("attendance")
-    .select("id, student_id, students(parent_phone, consent_at), batch_sessions!inner(session_date, alerts_sent_at)")
+    .select("id, student_id, students(parent_phone), batch_sessions!inner(session_date, alerts_sent_at)")
     .eq("status", "absent")
     .eq("batch_sessions.session_date", date)
     .not("batch_sessions.alerts_sent_at", "is", null);
@@ -98,15 +98,11 @@ export async function queueAlerts(db: SupabaseClient, now = new Date()) {
     );
   const done = new Set((existing ?? []).map((e) => e.attendance_id));
 
-  type Absent = { id: string; student_id: string; students: { parent_phone: string; consent_at: string | null } };
+  type Absent = { id: string; student_id: string; students: { parent_phone: string } };
   const rows = (absents as unknown as Absent[])
     .filter((a) => !done.has(a.id))
     .map((a) => {
-      const skip = !s.whatsapp_enabled
-        ? "WhatsApp alerts are turned off"
-        : !a.students.consent_at
-          ? "No parent consent recorded"
-          : null;
+      const skip = !s.whatsapp_enabled ? "WhatsApp alerts are turned off" : null;
       return {
         attendance_id: a.id,
         student_id: a.student_id,

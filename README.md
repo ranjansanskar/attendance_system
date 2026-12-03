@@ -78,7 +78,7 @@ Open http://localhost:3000 → **Staff login**.
    document such as GST or shop registration). Unverified accounts still work, with a lower daily limit.
 
 ### 7. Collect before Phase 3
-- Signed **consent forms** from parents (face data + WhatsApp messages) — required under the DPDP Act.
+- Signed **consent forms** from parents (face data + WhatsApp messages), collected and kept **at the office**. The app does not track them.
 - A student list for the CSV import (Students page → Bulk import).
 
 ---
@@ -90,7 +90,7 @@ Open http://localhost:3000 → **Staff login**.
 - **Batches** — days, timings, late cutoff, absent cutoff; deactivate; per-batch student list.
 - **Holidays / cancellations** — for one batch or all batches on a date; no attendance or alerts that day.
 - **Students** — add/edit, parent WhatsApp number (any Indian format, stored as +91…), batches,
-  check-in method (phone or kiosk), consent recorded, deactivate when a student leaves.
+  check-in method (phone or kiosk), deactivate when a student leaves.
 - **CSV import** — bulk add/update from Excel. Columns: `roll_no,name,parent_phone,parent_name,student_phone,batches,checkin_method`
   (batches separated by `;`, names must match exactly).
 - **Settings** — institute name, GPS location + allowed radius (used from Phase 2), staff list.
@@ -152,7 +152,7 @@ Camera and GPS need HTTPS, so test phones against the Vercel URL, not `http://<l
 
 ## Phase 3: how it works
 
-- **Register a face:** Admin → student → *Register face*. Requires the consent form to be recorded. Capture 5 photos
+- **Register a face:** Admin → student → *Register face*. Capture 5 photos
   (straight, slightly left, slightly right, with glasses, chin down), ideally at the entrance in normal light.
   A photo is refused if it doesn't match the student's earlier photos, and flagged if it matches **another** student
   (stops one person being registered twice; *Save anyway* exists for twins).
@@ -228,7 +228,7 @@ With alerts OFF (the default), absentees are still marked automatically and each
 - Every 5 minutes Supabase calls `/api/cron/tick`. When a batch's **absent cutoff** (start + "absent after" minutes,
   default 20) has passed, every student with no check-in is marked **Absent (Auto)**. Each class is processed once.
 - Each absent record (auto, or marked by a teacher before the cutoff) gets **one** WhatsApp alert to the parent,
-  within about 5 minutes. No alert on holidays or cancelled classes, and none for students without recorded consent.
+  within about 5 minutes. No alert on holidays or cancelled classes.
 - If the student turns up late after being marked absent, they're upgraded to **Late**, and an alert not yet sent
   is cancelled.
 - Failed sends retry up to 3 times (network or rate-limit errors); wrong numbers are not retried. Admin → Alerts shows
@@ -322,3 +322,17 @@ src/components/face/   face AI in the browser: models, blink detector, selfie + 
 src/lib/               Supabase clients, auth guards, time (IST), phone + CSV helpers
 public/sw.js           service worker
 ```
+
+## Students register their own face (teacher reviews it)
+
+Students without a registered face see **Register your face** on their phone's home screen. They take 3 photos of
+themselves (straight, a little left, a little right), each with a blink check, and send them. The photos are **not used
+for check-in** until a teacher of the student's batch (or an admin) approves them under **Face reviews** (also linked
+from the Dashboard and the student's page). The review shows the new photos next to the student's recent check-in
+selfies, warns if the face looks like another student, and lets the reviewer reject with a reason the student sees.
+
+- Approved photos become the student's registered face, exactly like registering it in the office.
+- To redo an approved face, an admin deletes the face data on the student's page; the student can then register again.
+
+**Setup:** Supabase → SQL Editor → run [`supabase/migrations/0009_face_requests.sql`](supabase/migrations/0009_face_requests.sql)
+**before** deploying the new code.

@@ -10,7 +10,6 @@ type Row = {
   name: string;
   parent_phone: string;
   checkin_method: "phone" | "kiosk";
-  consent_at: string | null;
   active: boolean;
   student_batches: { batches: { name: string } }[];
   face_embeddings: { count: number }[];
@@ -28,7 +27,7 @@ export default async function StudentsPage({
 
   let query = supabase
     .from("students")
-    .select("id, roll_no, name, parent_phone, checkin_method, consent_at, active, student_batches(batches(name)), face_embeddings(count)")
+    .select("id, roll_no, name, parent_phone, checkin_method, active, student_batches(batches(name)), face_embeddings(count)")
     .eq("face_embeddings.source", "enrollment")
     .order("roll_no");
   if (!inactive) query = query.eq("active", true);
@@ -85,7 +84,6 @@ export default async function StudentsPage({
                 <th className={ui.th}>Batches</th>
                 <th className={ui.th}>Parent WhatsApp</th>
                 <th className={ui.th}>Check-in</th>
-                <th className={ui.th}>Consent</th>
                 <th className={ui.th}>Face</th>
               </tr>
             </thead>
@@ -99,7 +97,6 @@ export default async function StudentsPage({
                   <td className={ui.td}>{s.student_batches.map((sb) => sb.batches.name).join(", ") || "—"}</td>
                   <td className={ui.td}>{s.parent_phone}</td>
                   <td className={ui.td}>{s.checkin_method === "kiosk" ? "Kiosk" : "Phone"}</td>
-                  <td className={ui.td}>{s.consent_at ? "Yes" : <span className="text-amber-600">Missing</span>}</td>
                   <td className={ui.td}>
                     {s.face_embeddings[0]?.count ? (
                       `${s.face_embeddings[0].count} photos`

@@ -15,7 +15,7 @@ export default async function FacePage({ params }: { params: Promise<{ id: strin
   const db = createAdminClient();
 
   const [{ data: student }, { data: faces }] = await Promise.all([
-    db.from("students").select("id, name, roll_no, consent_at").eq("id", id).maybeSingle(),
+    db.from("students").select("id, name, roll_no").eq("id", id).maybeSingle(),
     db
       .from("face_embeddings")
       .select("id, source, photo_path, created_at, embedding")
@@ -39,23 +39,15 @@ export default async function FacePage({ params }: { params: Promise<{ id: strin
         <h1 className={ui.h1}>Register face · {student.name} <span className={ui.muted}>#{student.roll_no}</span></h1>
       </div>
 
-      {!student.consent_at && (
-        <p className={ui.error}>
-          No signed consent form is recorded for this student. Collect the form and tick “consent received” on the
-          student&apos;s page before registering their face.
-        </p>
-      )}
 
-      {student.consent_at && (
-        <section className={ui.card}>
-          <FaceEnroll
-            studentId={id}
-            initialCount={enrolled.length}
-            enrolled={(faces ?? []).map((f) => parseVector(f.embedding))}
-            threshold={threshold}
-          />
-        </section>
-      )}
+      <section className={ui.card}>
+        <FaceEnroll
+          studentId={id}
+          initialCount={enrolled.length}
+          enrolled={(faces ?? []).map((f) => parseVector(f.embedding))}
+          threshold={threshold}
+        />
+      </section>
 
       <section className={ui.card}>
         <h2 className={`${ui.h2} mb-3`}>Saved photos ({enrolled.length})</h2>
