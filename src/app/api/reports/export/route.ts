@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { kioskAccount } from "@/lib/auth";
+import { allowedBatchIds, kioskAccount } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildReport, parseRange } from "@/lib/reports";
 import { reportToPdf, reportToXlsx } from "@/lib/report-export";
@@ -19,13 +19,16 @@ export async function GET(request: NextRequest) {
   const minPct = Math.min(100, Math.max(1, Number(p.get("min")) || 75));
 
   const db = createAdminClient();
+  const scope = await allowedBatchIds(); // null = admin (all batches)
+  const asked = p.get("batch");
+  if (asked && scope && !scope.includes(asked)) return NextResponse.json({ error: "Not your batch" }, { status: 403 });
   const [{ data: settings }, { data: batch }] = await Promise.all([
     db.from("app_settings").select("institute_name").eq("id", 1).single(),
     p.get("batch") ? db.from("batches").select("id, name").eq("id", p.get("batch")!).maybeSingle() : Promise.resolve({ data: null }),
   ]);
 
-  const report = await buildReport(db, from, to, batch?.id ?? null);
-  const meta = { institute: settings?.institute_name ?? "Ranjan Tutorials", batchLabel: batch?.name ?? "All", minPct };
+  const report = await buildReport(db, from, to, batch?.id ?? null, scope);
+  const meta = { institute: settings?.institute_name ?? "Ranjan Tutorials", batchLabel: batch?.name ?? (scope ? "All my batches" : "All"), minPct };
   const slug = (batch?.name ?? "all-batches").replace(/[^\w]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
   const filename = `attendance_${slug}_${from}_to_${to}.${format}`;
 

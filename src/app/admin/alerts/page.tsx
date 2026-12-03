@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/auth";
+import { allowedBatchIds, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { whatsappConfig } from "@/lib/whatsapp";
 import { formatClockIST, nowIST } from "@/lib/time";
@@ -19,7 +19,7 @@ type Alert = {
   created_at: string;
   sent_at: string | null;
   students: { id: string; name: string; roll_no: string };
-  attendance: { batch_sessions: { session_date: string; batches: { name: string } } } | null;
+  attendance: { batch_sessions: { batch_id: string; session_date: string; batches: { name: string } } } | null;
 };
 
 export default async function AlertsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
@@ -35,14 +35,18 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
     db
       .from("alerts")
       .select(
-        "id, status, to_phone, error, attempts, created_at, sent_at, students(id, name, roll_no), attendance(batch_sessions(session_date, batches(name)))",
+        "id, status, to_phone, error, attempts, created_at, sent_at, students(id, name, roll_no), attendance(batch_sessions(batch_id, session_date, batches(name)))",
       )
       .gte("created_at", since)
       .order("created_at", { ascending: false })
       .limit(300),
     db.from("batch_sessions").select("alerts_sent_at").not("alerts_sent_at", "is", null).order("alerts_sent_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  const alerts = (data ?? []) as unknown as Alert[];
+  // Teachers see alerts for their own batches only (this page reads with the server key).
+  const scope = await allowedBatchIds();
+  const alerts = ((data ?? []) as unknown as Alert[]).filter(
+    (a) => !scope || (a.attendance && scope.includes(a.attendance.batch_sessions.batch_id)),
+  );
   const counts = alerts.reduce<Record<string, number>>((c, a) => ((c[a.status] = (c[a.status] ?? 0) + 1), c), {});
 
   return (

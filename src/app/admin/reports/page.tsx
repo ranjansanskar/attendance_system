@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/auth";
+import { allowedBatchIds, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildReport, parseRange, type Report } from "@/lib/reports";
 import { todayIST } from "@/lib/time";
@@ -24,9 +24,12 @@ export default async function ReportsPage({
   const { from, to } = parseRange(today, sp.from, sp.to);
   const minPct = Math.min(100, Math.max(1, Number(sp.min) || 75));
 
-  const { data: allBatches } = await db.from("batches").select("id, name, active").order("name");
+  const scope = await allowedBatchIds();
+  let batchQuery = db.from("batches").select("id, name, active").order("name");
+  if (scope) batchQuery = batchQuery.in("id", scope);
+  const { data: allBatches } = await batchQuery;
   const batchId = (allBatches ?? []).some((b) => b.id === sp.batch) ? sp.batch! : null;
-  const report = await buildReport(db, from, to, batchId);
+  const report = await buildReport(db, from, to, batchId, scope);
 
   const low = report.students.filter((s) => s.pct !== null && s.pct < minPct);
   const qs = new URLSearchParams({ from, to, ...(batchId ? { batch: batchId } : {}), min: String(minPct) }).toString();
@@ -58,7 +61,7 @@ export default async function ReportsPage({
         <div>
           <label className={ui.label}>Batch</label>
           <select className={ui.input} name="batch" defaultValue={batchId ?? ""}>
-            <option value="">All batches</option>
+            <option value="">{scope ? "All my batches" : "All batches"}</option>
             {(allBatches ?? []).map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}

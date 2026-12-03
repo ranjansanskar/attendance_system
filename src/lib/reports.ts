@@ -58,9 +58,17 @@ function chunks<T>(arr: T[], size: number): T[][] {
  * A class counts as "held" when it wasn't cancelled and at least one student has a record for it
  * (after the absent cutoff every student has one). Active students only.
  */
-export async function buildReport(db: SupabaseClient, from: string, to: string, batchId?: string | null): Promise<Report> {
+/** `allowed`: limit to these batches (a teacher's); null = all batches. */
+export async function buildReport(
+  db: SupabaseClient,
+  from: string,
+  to: string,
+  batchId?: string | null,
+  allowed: string[] | null = null,
+): Promise<Report> {
   let bq = db.from("batches").select("id, name, schedule");
   if (batchId) bq = bq.eq("id", batchId);
+  if (allowed) bq = bq.in("id", allowed);
   const { data: batchRows } = await bq;
   const batches = ((batchRows ?? []) as { id: string; name: string; schedule: Schedule }[])
     .sort((a, b) => firstStart(a.schedule).localeCompare(firstStart(b.schedule)))

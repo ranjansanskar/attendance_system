@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireStaff } from "@/lib/auth";
+import { canAccessBatch, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { markManually } from "@/lib/checkin";
 import { todayIST } from "@/lib/time";
@@ -37,6 +37,8 @@ export async function markAttendance(formData: FormData) {
   if (date > today) return;
   const daysBack = (Date.parse(today) - Date.parse(date)) / 86_400_000;
   if (staff.role !== "admin" && daysBack > TEACHER_MAX_DAYS_BACK) return;
+  // Teachers may mark only the batches assigned to them.
+  if (!(await canAccessBatch(batch_id))) return;
 
   const db = createAdminClient();
   // The student must belong to this batch.

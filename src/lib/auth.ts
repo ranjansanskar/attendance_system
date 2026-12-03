@@ -38,6 +38,25 @@ export async function requireAdmin() {
   return ctx;
 }
 
+/**
+ * The batches the signed-in staff member may see and mark: null = all (admin), else the ids assigned to this
+ * teacher (possibly none). Pages that read with the server key must filter by this; pages that read with the
+ * user's own client are also limited by the database's row-level security (migration 0007).
+ */
+export const allowedBatchIds = cache(async (): Promise<string[] | null> => {
+  const { supabase, staff } = await currentAccount();
+  if (!staff || staff.role === "kiosk") return [];
+  if (staff.role === "admin") return null;
+  const { data } = await supabase.from("batch_teachers").select("batch_id").eq("staff_id", staff.id);
+  return (data ?? []).map((r) => r.batch_id as string);
+});
+
+/** True if the signed-in staff member may see/mark this batch. */
+export async function canAccessBatch(batchId: string): Promise<boolean> {
+  const ids = await allowedBatchIds();
+  return ids === null || ids.includes(batchId);
+}
+
 /** For kiosk pages: any staff account, including kiosk-only accounts. */
 export async function requireKioskPage() {
   const { user, staff } = await currentAccount();

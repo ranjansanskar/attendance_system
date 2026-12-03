@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/auth";
+import { allowedBatchIds, requireStaff } from "@/lib/auth";
 import { formatTime, nowIST, toMinutes, todayIST, weekdayOf } from "@/lib/time";
 import { isOpenAt } from "@/lib/checkin";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
@@ -16,6 +16,7 @@ type Batch = {
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   const { supabase } = await requireStaff();
+  const scope = await allowedBatchIds(); // null = admin; [] = teacher with no batches yet
   const today = todayIST();
   const weekday = weekdayOf(today);
 
@@ -62,6 +63,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-6">
       {error === "admin-only" && <p className={ui.error}>Only admins can do that.</p>}
+      {scope && scope.length === 0 && (
+        <p className="rounded-xl bg-amber-100 px-3.5 py-2.5 text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          No batches are assigned to you yet. Ask the admin to tick your name under Teachers on your batches.
+        </p>
+      )}
       <div>
         <p className={ui.muted}>
           {new Date(`${today}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}

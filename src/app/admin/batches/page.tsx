@@ -14,6 +14,7 @@ type Row = {
   schedule: Schedule;
   active: boolean;
   student_batches: { count: number }[];
+  batch_teachers: { staff: { name: string } | null }[];
 };
 
 export default async function BatchesPage() {
@@ -22,7 +23,7 @@ export default async function BatchesPage() {
   const [{ data }, { data: upcoming }] = await Promise.all([
     supabase
       .from("batches")
-      .select("id, name, subject, schedule, active, student_batches(count)")
+      .select("id, name, subject, schedule, active, student_batches(count), batch_teachers(staff(name))")
       .order("name"),
     supabase
       .from("batch_sessions")
@@ -51,6 +52,7 @@ export default async function BatchesPage() {
                 <tr>
                   <th className={ui.th}>Name</th>
                   <th className={ui.th}>Timings</th>
+                  <th className={ui.th}>Teachers</th>
                   <th className={ui.th}>Students</th>
                   <th className={ui.th}>Status</th>
                 </tr>
@@ -63,6 +65,15 @@ export default async function BatchesPage() {
                       {b.subject && <span className={`${ui.muted} ml-2`}>{b.subject}</span>}
                     </td>
                     <td className={ui.td}>{formatSchedule(b.schedule)}</td>
+                    <td className={ui.td}>
+                      {b.batch_teachers.length ? (
+                        b.batch_teachers.map((t) => t.staff?.name).filter(Boolean).join(", ")
+                      ) : isAdmin ? (
+                        <span className="font-semibold text-amber-700 dark:text-amber-300">None yet</span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                     <td className={ui.td}>{b.student_batches[0]?.count ?? 0}</td>
                     <td className={ui.td}>{b.active ? "Active" : "Inactive"}</td>
                   </tr>

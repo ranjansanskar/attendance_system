@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/auth";
+import { allowedBatchIds, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatClockIST, formatTime, nowIST, toMinutes, weekdayOf } from "@/lib/time";
 import { batchesOnDay, firstStart, formatSchedule, ruleFor, type Schedule } from "@/lib/schedule";
@@ -42,10 +42,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const now = nowIST();
   const date = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) && sp.date <= now.date ? sp.date : now.date;
 
-  const { data: batchRows } = await db
-    .from("batches")
-    .select("id, name, schedule")
-    .eq("active", true);
+  // Teachers see only their assigned batches (this page reads with the server key, so filter here).
+  const scope = await allowedBatchIds();
+  let batchQuery = db.from("batches").select("id, name, schedule").eq("active", true);
+  if (scope) batchQuery = batchQuery.in("id", scope);
+  const { data: batchRows } = await batchQuery;
   const batches = ((batchRows ?? []) as Batch[]).sort((a, b) => firstStart(a.schedule).localeCompare(firstStart(b.schedule)));
   const weekday = weekdayOf(date);
   const onDay = batchesOnDay(batches, weekday);
@@ -65,7 +66,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const daysBack = (Date.parse(now.date) - Date.parse(date)) / 86_400_000;
   const canEdit = staff.role === "admin" || daysBack <= 7;
 
-  let content: React.ReactNode = <p className={ui.muted}>No batch on this day.</p>;
+  let content: React.ReactNode =
+    scope && scope.length === 0 ? (
+      <p className={ui.muted}>No batches are assigned to you yet. Ask the admin to add you as a teacher on your batches.</p>
+    ) : (
+      <p className={ui.muted}>No batch on this day.</p>
+    );
 
   if (batch) {
     const [{ data: members }, { data: session }, { threshold }] = await Promise.all([

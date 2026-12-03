@@ -272,6 +272,22 @@ all use that day's timing.
 
 After merging, CSV imports should use the new single name (e.g. `XII Accounts B1`).
 
+## Teachers see only their own batches
+
+Each batch has one or more teachers. A teacher sees and marks attendance only for their batches: the dashboard,
+Attendance, Batches, Students, Reports (and downloads) and Alerts all show just those. Admins still see everything,
+and the kiosks work for all batches as before.
+
+**Setup (order matters):**
+1. Supabase → SQL Editor → run [`supabase/migrations/0007_batch_teachers.sql`](supabase/migrations/0007_batch_teachers.sql)
+   **before** deploying the new code.
+2. Push the code so Vercel deploys it.
+3. **Assign teachers right away:** from step 1 until this is done, teachers see no batches. Open each batch → **Teachers**
+   → tick its teachers → **Save teachers**. The Batches list shows "None yet" for batches still without a teacher.
+
+Teacher accounts are added in **Settings** with the role *teacher*. When two batches are merged, the teachers of
+both stay on the merged batch.
+
 ## Project layout
 ```
 supabase/migrations/   SQL schema (run in Supabase SQL editor)

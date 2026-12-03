@@ -156,3 +156,30 @@ export async function setSessionStatus(batchId: string, _prev: ActionState, form
   const label = status === "scheduled" ? "restored" : status === "holiday" ? "marked as holiday" : "cancelled";
   return { ok: `${date} ${label}${batchId === "all" ? " for all batches" : ""}.` };
 }
+
+/**
+ * Sets which teachers teach a batch (replaces the current list). Teachers see and mark only their batches.
+ * Errors are rare (bad ids); the page simply reloads with the saved list.
+ */
+export async function setBatchTeachers(batchId: string, formData: FormData) {
+  await requireAdmin();
+  const ids = z.array(z.string().uuid()).safeParse(formData.getAll("teacher_id"));
+  if (!z.string().uuid().safeParse(batchId).success || !ids.success) return;
+  const db = createAdminClient();
+  // Only real teacher accounts can be assigned (not admins or kiosk accounts).
+  const { data: teachers } = ids.data.length
+    ? await db.from("staff").select("id").in("id", ids.data).eq("role", "teacher")
+    : { data: [] as { id: string }[] };
+  const keep = (teachers ?? []).map((t) => t.id);
+
+  let del = db.from("batch_teachers").delete().eq("batch_id", batchId);
+  if (keep.length) del = del.not("staff_id", "in", `(${keep.join(",")})`);
+  await del;
+  if (keep.length) {
+    await db
+      .from("batch_teachers")
+      .upsert(keep.map((staff_id) => ({ batch_id: batchId, staff_id })), { onConflict: "batch_id,staff_id", ignoreDuplicates: true });
+  }
+  revalidatePath("/admin/batches");
+  revalidatePath(`/admin/batches/${batchId}`);
+}
