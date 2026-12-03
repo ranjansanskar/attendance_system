@@ -166,9 +166,9 @@ export async function setBatchTeachers(batchId: string, formData: FormData) {
   const ids = z.array(z.string().uuid()).safeParse(formData.getAll("teacher_id"));
   if (!z.string().uuid().safeParse(batchId).success || !ids.success) return;
   const db = createAdminClient();
-  // Only real teacher accounts can be assigned (not admins or kiosk accounts).
+  // Teachers and admins can be assigned (an admin who teaches a batch); never kiosk accounts.
   const { data: teachers } = ids.data.length
-    ? await db.from("staff").select("id").in("id", ids.data).eq("role", "teacher")
+    ? await db.from("staff").select("id").in("id", ids.data).in("role", ["teacher", "admin"])
     : { data: [] as { id: string }[] };
   const keep = (teachers ?? []).map((t) => t.id);
 

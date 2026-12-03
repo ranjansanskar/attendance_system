@@ -42,7 +42,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
       .eq("batch_sessions.session_date", today)
       .is("guest_status", null),
     supabase.from("batches").select("id, name, schedule").neq("id", id).order("name"),
-    supabase.from("staff").select("id, name").eq("role", "teacher").order("name"),
+    supabase.from("staff").select("id, name, role").in("role", ["teacher", "admin"]).order("name"),
     supabase.from("batch_teachers").select("staff_id, staff(name)").eq("batch_id", id),
   ]);
   if (!batch) notFound();
@@ -59,7 +59,10 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const isAdmin = staff.role === "admin";
   const assigned = ((assignedRows ?? []) as unknown as { staff_id: string; staff: { name: string } | null }[]);
   const assignedIds = new Set(assigned.map((a) => a.staff_id));
-  const teachers = (teacherRows ?? []) as { id: string; name: string }[];
+  // Teachers first, then admins (who can also teach a batch).
+  const teachers = ((teacherRows ?? []) as { id: string; name: string; role: "teacher" | "admin" }[]).sort(
+    (a, b) => Number(a.role === "admin") - Number(b.role === "admin") || a.name.localeCompare(b.name),
+  );
 
   return (
     <div className="space-y-6">
@@ -77,12 +80,12 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         <section className={ui.card}>
           <h2 className={ui.h2}>Teachers</h2>
           <p className={`${ui.muted} mt-1 mb-4`}>
-            Teachers see and mark attendance only for the batches they are ticked on. Admins see every batch.
+            Teachers see and mark attendance only for the batches they are ticked on. You can tick admins too, to show
+            they teach this batch; admins still see every batch.
           </p>
           {teachers.length === 0 ? (
             <p className={ui.muted}>
-              No teacher accounts yet. Add them in <Link className="underline" href="/admin/settings">Settings</Link> with the
-              role &ldquo;teacher&rdquo;.
+              No staff accounts yet. Add them in <Link className="underline" href="/admin/settings">Settings</Link>.
             </p>
           ) : (
             <form action={setBatchTeachers.bind(null, id)} className="space-y-4">
@@ -96,6 +99,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
                     >
                       <input type="checkbox" name="teacher_id" value={t.id} defaultChecked={assignedIds.has(t.id)} className="h-4 w-4 accent-blue-600" />
                       {t.name}
+                      {t.role === "admin" && <span className="text-xs font-semibold text-zinc-500">(admin)</span>}
                     </label>
                   ))}
                 </div>

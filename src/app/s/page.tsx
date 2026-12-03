@@ -6,6 +6,7 @@ import { chipBase, statusChip, statusLabel, statusSymbol, ui } from "@/component
 import { Logo } from "@/components/logo";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
 import { attendanceStreak } from "@/lib/streak";
+import { usesDefaultPin } from "@/lib/pin";
 import { studentSignOut } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export default async function StudentHome() {
   const { date, weekday } = nowIST();
   const monthStart = `${date.slice(0, 7)}-01`;
 
-  const [{ data: batchRows }, { data: records }, streak, { data: guestRows }] = await Promise.all([
+  const [{ data: batchRows }, { data: records }, streak, { data: guestRows }, { data: pinRow }] = await Promise.all([
     db
       .from("student_batches")
       .select("batches!inner(id, name, schedule, active)")
@@ -48,7 +49,9 @@ export default async function StudentHome() {
       .not("guest_status", "is", null)
       .gte("batch_sessions.session_date", monthStart)
       .order("created_at", { ascending: false }),
+    db.from("students").select("parent_phone, pin_hash").eq("id", student.id).single(),
   ]);
+  const defaultPin = pinRow ? await usesDefaultPin(pinRow.parent_phone, pinRow.pin_hash) : false;
   const extras = (guestRows ?? []) as unknown as {
     guest_status: "approved" | "pending" | "rejected";
     batch_sessions: { session_date: string; batches: { name: string } };
@@ -89,10 +92,31 @@ export default async function StudentHome() {
     <main className="space-y-5">
       <header className="flex items-center justify-between gap-3">
         <Logo width={128} />
-        <form action={studentSignOut}>
-          <button className="min-h-11 px-2 text-sm font-medium text-zinc-600 underline dark:text-zinc-400">Log out</button>
-        </form>
+        <div className="flex items-center">
+          <Link href="/s/pin" className="flex min-h-11 items-center px-2 text-sm font-medium text-zinc-600 underline dark:text-zinc-400">
+            Change PIN
+          </Link>
+          <form action={studentSignOut}>
+            <button className="min-h-11 px-2 text-sm font-medium text-zinc-600 underline dark:text-zinc-400">Log out</button>
+          </form>
+        </div>
       </header>
+
+      {defaultPin && (
+        <Link
+          href="/s/pin"
+          className="flex items-center gap-3 rounded-2xl bg-amber-100 p-4 text-amber-900 shadow-[0_0_0_1px_rgb(250_141_3/0.4)] dark:bg-amber-950 dark:text-amber-100"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+            <rect x="4" y="10" width="16" height="11" rx="2" />
+            <path d="M8 10V7a4 4 0 018 0v3" />
+          </svg>
+          <span className="text-sm">
+            <span className="block font-bold">Change your PIN</span>
+            You&apos;re still using the default PIN (your parent&apos;s phone number), which others can guess.
+          </span>
+        </Link>
+      )}
 
       <div>
         <p className={ui.muted}>Namaste,</p>

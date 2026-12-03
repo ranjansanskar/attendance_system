@@ -2,8 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { randomKey, sha256, verifyPin } from "@/lib/crypto";
-import { clearStudentSession, getDeviceKey, setDeviceKey, setStudentSession } from "@/lib/student-session";
+import { hashPin, randomKey, sha256, verifyPin } from "@/lib/crypto";
+import { defaultPinFromPhone } from "@/lib/phone";
+import { isEasyPin } from "@/lib/pin";
+import { clearStudentSession, getDeviceKey, requireStudent, setDeviceKey, setStudentSession } from "@/lib/student-session";
 import type { ActionState } from "@/components/ui";
 
 const MAX_ATTEMPTS = 5;
@@ -101,4 +103,57 @@ export async function studentSignIn(_prev: ActionState, formData: FormData): Pro
 export async function studentSignOut() {
   await clearStudentSession();
   redirect("/s/login");
+}
+
+/**
+ * Student changes their own PIN (signed in on their registered phone). Needs the current PIN; wrong attempts
+ * count towards the same 5-tries lock as sign-in. The new PIN can't be the default (parent's phone) or easy to guess.
+ */
+export async function changeStudentPin(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { student: me } = await requireStudent();
+  const current = String(formData.get("current_pin") ?? "").trim();
+  const next = String(formData.get("new_pin") ?? "").trim();
+  const confirm = String(formData.get("confirm_pin") ?? "").trim();
+
+  if (!/^\d{4,8}$/.test(current)) return { error: "Enter your current PIN." };
+  if (!/^\d{6}$/.test(next)) return { error: "Your new PIN must be exactly 6 digits." };
+  if (next !== confirm) return { error: "The two new PINs don't match." };
+
+  const db = createAdminClient();
+  const { data: student } = await db
+    .from("students")
+    .select("id, parent_phone, pin_hash, pin_failed_count, pin_locked_until")
+    .eq("id", me.id)
+    .single();
+  if (!student?.pin_hash) return { error: "No PIN set for you yet. Ask the office." };
+
+  if (student.pin_locked_until && new Date(student.pin_locked_until) > new Date()) {
+    const mins = Math.ceil((new Date(student.pin_locked_until).getTime() - Date.now()) / 60000);
+    return { error: `Too many wrong attempts. Try again in ${mins} minute${mins === 1 ? "" : "s"}.` };
+  }
+  if (!(await verifyPin(current, student.pin_hash))) {
+    const failed = student.pin_failed_count + 1;
+    const lock = failed >= MAX_ATTEMPTS;
+    await db
+      .from("students")
+      .update({
+        pin_failed_count: lock ? 0 : failed,
+        pin_locked_until: lock ? new Date(Date.now() + LOCK_MINUTES * 60000).toISOString() : null,
+      })
+      .eq("id", student.id);
+    return { error: lock ? `Too many wrong attempts. Try again in ${LOCK_MINUTES} minutes.` : "Your current PIN is wrong." };
+  }
+
+  if (next === current) return { error: "Your new PIN must be different from the current one." };
+  if (next === defaultPinFromPhone(student.parent_phone)) {
+    return { error: "Don't use your parent's phone number. Choose a PIN others can't guess." };
+  }
+  if (isEasyPin(next)) return { error: "That PIN is too easy to guess (like 111111 or 123456). Choose another." };
+
+  const { error } = await db
+    .from("students")
+    .update({ pin_hash: await hashPin(next), pin_set_at: new Date().toISOString(), pin_failed_count: 0, pin_locked_until: null })
+    .eq("id", student.id);
+  if (error) return { error: "Could not save your new PIN. Try again." };
+  return { ok: "PIN changed. Use your new PIN next time you log in." };
 }
