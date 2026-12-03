@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/auth";
+import { isAdminRole, requireStaff } from "@/lib/auth";
 import { ui } from "@/components/ui";
 import { ImportForm } from "./import-form";
 import { BulkPinPanel } from "./pin-panels";
@@ -41,7 +41,7 @@ export default async function StudentsPage({
   const students = ((data ?? []) as unknown as Row[]).sort((a, b) =>
     a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }),
   );
-  const isAdmin = staff.role === "admin";
+  const isAdmin = isAdminRole(staff.role);
 
   return (
     <div className="space-y-6">

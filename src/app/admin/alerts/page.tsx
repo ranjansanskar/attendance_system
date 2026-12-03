@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { allowedBatchIds, requireStaff } from "@/lib/auth";
+import { allowedBatchIds, isAdminRole, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { whatsappConfig } from "@/lib/whatsapp";
 import { formatClockIST, nowIST } from "@/lib/time";
@@ -25,7 +25,7 @@ type Alert = {
 export default async function AlertsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const { days = "7" } = await searchParams;
   const { staff } = await requireStaff();
-  const isAdmin = staff.role === "admin";
+  const isAdmin = isAdminRole(staff.role);
   const db = createAdminClient();
   const cfg = whatsappConfig();
   const since = new Date(Date.parse(nowIST().date) - (Number(days) || 7) * 86_400_000).toISOString();

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { canAccessBatch, requireStaff } from "@/lib/auth";
+import { canAccessBatch, isAdminRole, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSession } from "@/lib/checkin";
 import { todayIST } from "@/lib/time";
@@ -38,7 +38,7 @@ export async function addGuest(formData: FormData) {
   if (!p.success) return;
   const { batch_id, student_id, date } = p.data;
   const today = todayIST();
-  const earliest = addDays(today, staff.role === "admin" ? -365 : -TEACHER_MAX_DAYS_BACK);
+  const earliest = addDays(today, isAdminRole(staff.role) ? -365 : -TEACHER_MAX_DAYS_BACK);
   if (date < earliest || date > addDays(today, MAX_DAYS_AHEAD)) return;
   if (!(await canAccessBatch(batch_id))) return;
 
@@ -84,7 +84,7 @@ export async function markGuestPresent(formData: FormData) {
   const { batch_id, student_id, date } = p.data;
   const today = todayIST();
   if (date > today) return;
-  if (staff.role !== "admin" && date < addDays(today, -TEACHER_MAX_DAYS_BACK)) return;
+  if (!isAdminRole(staff.role) && date < addDays(today, -TEACHER_MAX_DAYS_BACK)) return;
   if (!(await canAccessBatch(batch_id))) return;
 
   const db = createAdminClient();

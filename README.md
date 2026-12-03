@@ -348,3 +348,19 @@ each batch's centre once there is more than one.
 It creates **Main centre** from the current Settings location and puts every batch in it, so nothing changes until
 you add more centres. Rename Main centre (e.g. to Kaushambi), add the others and set each batch's centre. Until the
 migration runs, the app keeps using the Settings location.
+
+## Logins: boss, director, admin, teacher, kiosk
+
+| | Boss / Director (equal) | Admin | Teacher |
+|---|---|---|---|
+| Change own password (**My account**) | ✓ | ✓ | ✓ |
+| Change anyone's password (Settings) | ✓ | – | – |
+| Add / remove teacher and kiosk logins | ✓ | ✓ | – |
+| Add / remove admin, director, boss logins | ✓ | – | – |
+| Everything else in the admin panel | ✓ | ✓ | their batches only |
+
+Nobody can remove their own login, and the last boss/director can't be removed.
+
+**Setup:** Supabase → SQL Editor → run [`supabase/migrations/0011_boss_director.sql`](supabase/migrations/0011_boss_director.sql),
+then make at least one login a boss or director:
+`update staff set role = 'boss' where id = (select id from auth.users where email = 'name@example.com');`

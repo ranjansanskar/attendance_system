@@ -1,4 +1,5 @@
-import { requireStaff } from "@/lib/auth";
+import Link from "next/link";
+import { isAdminRole, requireStaff, ROLE_LABEL } from "@/lib/auth";
 import { signOut } from "@/app/login/actions";
 import { Logo } from "@/components/logo";
 import { AdminNav } from "./admin-nav";
@@ -28,7 +29,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <Logo width={150} className="lg:self-start" />
           <p className="text-xs font-semibold tracking-widest text-blue-200 uppercase lg:px-1">Attendance</p>
         </div>
-        <AdminNav items={NAV.filter((n) => !n.adminOnly || staff.role === "admin")} />
+        <AdminNav items={NAV.filter((n) => !n.adminOnly || isAdminRole(staff.role))} />
         <div>
           <p className="mb-1 hidden px-1 text-xs font-semibold tracking-widest text-blue-300 uppercase lg:block">Front desk</p>
           <AdminNav items={KIOSKS} />
@@ -36,8 +37,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="flex items-center justify-between gap-3 border-t border-white/15 pt-3 text-sm lg:mt-auto lg:flex-col lg:items-stretch lg:pt-4">
           <span className="text-blue-100">
             <span className="font-semibold text-white">{staff.name}</span>
-            <span className="ml-1 text-blue-300">({staff.role})</span>
+            <span className="ml-1 text-blue-300">({ROLE_LABEL[staff.role]})</span>
           </span>
+          <Link
+            href="/admin/account"
+            className="flex min-h-11 items-center justify-center rounded-xl px-3.5 font-semibold text-blue-100 underline transition hover:bg-white/10 lg:w-full"
+          >
+            My account
+          </Link>
           <form action={signOut}>
             <button className="min-h-11 rounded-xl border-[1.5px] border-white/25 px-3.5 font-semibold text-white transition hover:bg-white/10 lg:w-full">
               Sign out

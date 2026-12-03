@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { isTopRole, manageableRoles, requireAdmin, ROLE_LABEL, type StaffRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ui } from "@/components/ui";
 import { SettingsForm } from "./settings-form";
@@ -7,7 +7,6 @@ import { listCentres } from "@/lib/centre";
 import { AddStaffForm, ResetPasswordForm } from "./staff-forms";
 import { removeStaff } from "./staff-actions";
 
-const ROLE_LABEL = { admin: "Admin", teacher: "Teacher", kiosk: "Kiosk device" } as const;
 
 export default async function SettingsPage() {
   const { supabase, staff: me } = await requireAdmin();
@@ -18,6 +17,8 @@ export default async function SettingsPage() {
     db.auth.admin.listUsers({ perPage: 200 }),
   ]);
   const emailById = new Map((users?.users ?? []).map((u) => [u.id, u.email ?? ""]));
+  const top = isTopRole(me.role); // only boss/director change other people's passwords
+  const canManage = manageableRoles(me.role);
 
   // Centres (migration 0010). null = not set up yet: the single location in "Institute" is used instead.
   const centres = await listCentres(db);
@@ -60,7 +61,7 @@ export default async function SettingsPage() {
                 <th className={ui.th}>Name</th>
                 <th className={ui.th}>Email</th>
                 <th className={ui.th}>Role</th>
-                <th className={ui.th}>Change password</th>
+                {top && <th className={ui.th}>Change password</th>}
                 <th className={ui.th}></th>
               </tr>
             </thead>
@@ -69,12 +70,14 @@ export default async function SettingsPage() {
                 <tr key={s.id}>
                   <td className={ui.td}>{s.name}</td>
                   <td className={ui.td}>{emailById.get(s.id) ?? "—"}</td>
-                  <td className={ui.td}>{ROLE_LABEL[s.role as keyof typeof ROLE_LABEL] ?? s.role}</td>
+                  <td className={ui.td}>{ROLE_LABEL[s.role as StaffRole] ?? s.role}</td>
+                  {top && (
+                    <td className={ui.td}>
+                      {s.id === me.id ? <span className={ui.muted}>Use My account</span> : <ResetPasswordForm id={s.id} />}
+                    </td>
+                  )}
                   <td className={ui.td}>
-                    <ResetPasswordForm id={s.id} />
-                  </td>
-                  <td className={ui.td}>
-                    {s.id !== me.id && (
+                    {s.id !== me.id && canManage.includes(s.role as StaffRole) && (
                       <form action={removeStaff.bind(null, s.id)}>
                         <button className="text-sm text-red-600 underline">Remove</button>
                       </form>
@@ -86,7 +89,12 @@ export default async function SettingsPage() {
           </table>
         </div>
         <h3 className="font-medium text-zinc-900 dark:text-zinc-100">Add a login</h3>
-        <AddStaffForm />
+        {!top && (
+          <p className={ui.muted}>
+            You can change only your own password (My account). A boss or director can reset anyone&apos;s password.
+          </p>
+        )}
+        <AddStaffForm roles={canManage} />
       </section>
     </div>
   );

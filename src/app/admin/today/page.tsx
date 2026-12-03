@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { allowedBatchIds, requireStaff } from "@/lib/auth";
+import { allowedBatchIds, isAdminRole, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatClockIST, formatTime, nowIST, toMinutes, weekdayOf } from "@/lib/time";
 import { batchesOnDay, firstStart, formatSchedule, ruleFor, type Schedule } from "@/lib/schedule";
@@ -69,7 +69,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const rule = batch ? ruleFor(batch.schedule, weekday) : null;
 
   const daysBack = (Date.parse(now.date) - Date.parse(date)) / 86_400_000;
-  const canEdit = staff.role === "admin" || daysBack <= 7;
+  const canEdit = isAdminRole(staff.role) || daysBack <= 7;
 
   let content: React.ReactNode =
     scope && scope.length === 0 ? (

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireStaff } from "@/lib/auth";
+import { isAdminRole, requireStaff } from "@/lib/auth";
 import { formatClockIST } from "@/lib/time";
 import { ui } from "@/components/ui";
 import { StudentForm, type StudentValues } from "../student-form";
@@ -77,7 +77,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
   const initial: StudentValues = { ...student, batch_ids: batchIds };
   // Show active batches plus any inactive ones the student is still in.
   const batchOptions = (batches ?? []).filter((b) => b.active || batchIds.includes(b.id));
-  const isAdmin = staff.role === "admin";
+  const isAdmin = isAdminRole(staff.role);
   const locked = student.pin_locked_until && new Date(student.pin_locked_until) > new Date();
   const recs = (records ?? []) as unknown as Rec[];
 

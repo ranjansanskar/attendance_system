@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireStaff } from "@/lib/auth";
+import { isAdminRole, type PanelRole, requireStaff, ROLE_LABEL } from "@/lib/auth";
 import { formatClockIST, todayIST } from "@/lib/time";
 import { ui } from "@/components/ui";
 import { BatchForm, type BatchValues } from "../batch-form";
@@ -43,7 +43,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
       .eq("batch_sessions.session_date", today)
       .is("guest_status", null),
     supabase.from("batches").select("id, name, schedule").neq("id", id).order("name"),
-    supabase.from("staff").select("id, name, role").in("role", ["teacher", "admin"]).order("name"),
+    supabase.from("staff").select("id, name, role").in("role", ["teacher", "admin", "director", "boss"]).order("name"),
     supabase.from("batch_teachers").select("staff_id, staff(name)").eq("batch_id", id),
   ]);
   if (!batch) notFound();
@@ -57,14 +57,14 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const students = ((members ?? []) as unknown as { students: { id: string; roll_no: string; name: string; checkin_method: string; active: boolean } }[])
     .map((m) => m.students)
     .sort((a, b) => a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }));
-  const isAdmin = staff.role === "admin";
+  const isAdmin = isAdminRole(staff.role);
   const centres = await listCentres(supabase); // null before centres are set up (migration 0010)
   const centreName = centres?.find((c) => c.id === (batch as { centre_id?: string | null }).centre_id)?.name;
   const assigned = ((assignedRows ?? []) as unknown as { staff_id: string; staff: { name: string } | null }[]);
   const assignedIds = new Set(assigned.map((a) => a.staff_id));
   // Teachers first, then admins (who can also teach a batch).
-  const teachers = ((teacherRows ?? []) as { id: string; name: string; role: "teacher" | "admin" }[]).sort(
-    (a, b) => Number(a.role === "admin") - Number(b.role === "admin") || a.name.localeCompare(b.name),
+  const teachers = ((teacherRows ?? []) as { id: string; name: string; role: PanelRole }[]).sort(
+    (a, b) => Number(a.role !== "teacher") - Number(b.role !== "teacher") || a.name.localeCompare(b.name),
   );
 
   return (
@@ -103,7 +103,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
                     >
                       <input type="checkbox" name="teacher_id" value={t.id} defaultChecked={assignedIds.has(t.id)} className="h-4 w-4 accent-blue-600" />
                       {t.name}
-                      {t.role === "admin" && <span className="text-xs font-semibold text-zinc-500">(admin)</span>}
+                      {t.role !== "teacher" && <span className="text-xs font-semibold text-zinc-500">({ROLE_LABEL[t.role].toLowerCase()})</span>}
                     </label>
                   ))}
                 </div>

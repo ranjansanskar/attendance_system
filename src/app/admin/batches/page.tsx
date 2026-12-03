@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/auth";
+import { isAdminRole, requireStaff } from "@/lib/auth";
 import { todayIST } from "@/lib/time";
 import { firstStart, formatSchedule, type Schedule } from "@/lib/schedule";
 import { ui } from "@/components/ui";
@@ -46,7 +46,7 @@ export default async function BatchesPage() {
   const batches = ((data ?? []) as unknown as Row[]).sort(
     (a, b) => Number(b.active) - Number(a.active) || firstStart(a.schedule).localeCompare(firstStart(b.schedule)),
   );
-  const isAdmin = staff.role === "admin";
+  const isAdmin = isAdminRole(staff.role);
 
   return (
     <div className="space-y-6">

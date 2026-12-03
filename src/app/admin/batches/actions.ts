@@ -171,7 +171,7 @@ export async function setBatchTeachers(batchId: string, formData: FormData) {
   const db = createAdminClient();
   // Teachers and admins can be assigned (an admin who teaches a batch); never kiosk accounts.
   const { data: teachers } = ids.data.length
-    ? await db.from("staff").select("id").in("id", ids.data).in("role", ["teacher", "admin"])
+    ? await db.from("staff").select("id").in("id", ids.data).in("role", ["teacher", "admin", "director", "boss"])
     : { data: [] as { id: string }[] };
   const keep = (teachers ?? []).map((t) => t.id);
 

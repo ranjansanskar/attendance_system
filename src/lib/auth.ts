@@ -2,7 +2,28 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-export type StaffRole = "admin" | "teacher" | "kiosk";
+export type StaffRole = "boss" | "director" | "admin" | "teacher" | "kiosk";
+export type PanelRole = Exclude<StaffRole, "kiosk">;
+
+/** Boss and director are equal: admin features plus managing every login and password. */
+export const isTopRole = (role: string) => role === "boss" || role === "director";
+/** Admin features (everything except managing other people's passwords and admin-level logins). */
+export const isAdminRole = (role: string) => role === "admin" || isTopRole(role);
+
+export const ROLE_LABEL: Record<StaffRole, string> = {
+  boss: "Boss",
+  director: "Director",
+  admin: "Admin",
+  teacher: "Teacher",
+  kiosk: "Kiosk device",
+};
+
+/** Roles this person may add or remove: top roles manage everyone; admins only teachers and kiosk devices. */
+export function manageableRoles(role: string): StaffRole[] {
+  if (isTopRole(role)) return ["boss", "director", "admin", "teacher", "kiosk"];
+  if (role === "admin") return ["teacher", "kiosk"];
+  return [];
+}
 
 // cache(): the layout and the page both check the login; this makes it one lookup per request, not two.
 const currentAccount = cache(async () => {
@@ -28,13 +49,20 @@ export async function requireStaff() {
   if (!user) redirect("/login");
   if (!staff) redirect("/login?error=not-staff");
   if (staff.role === "kiosk") redirect("/kiosk");
-  return { supabase, user, staff: staff as { id: string; name: string; role: "admin" | "teacher" } };
+  return { supabase, user, staff: staff as { id: string; name: string; role: PanelRole } };
 }
 
-/** Same as requireStaff, but only admins pass. Use at the top of every admin-only server action. */
+/** Same as requireStaff, but only admins (and boss/director) pass. Use at the top of every admin-only server action. */
 export async function requireAdmin() {
   const ctx = await requireStaff();
-  if (ctx.staff.role !== "admin") redirect("/admin?error=admin-only");
+  if (!isAdminRole(ctx.staff.role)) redirect("/admin?error=admin-only");
+  return ctx;
+}
+
+/** Only boss and director pass. */
+export async function requireTop() {
+  const ctx = await requireStaff();
+  if (!isTopRole(ctx.staff.role)) redirect("/admin?error=admin-only");
   return ctx;
 }
 
@@ -46,7 +74,7 @@ export async function requireAdmin() {
 export const allowedBatchIds = cache(async (): Promise<string[] | null> => {
   const { supabase, staff } = await currentAccount();
   if (!staff || staff.role === "kiosk") return [];
-  if (staff.role === "admin") return null;
+  if (isAdminRole(staff.role)) return null;
   const { data } = await supabase.from("batch_teachers").select("batch_id").eq("staff_id", staff.id);
   return (data ?? []).map((r) => r.batch_id as string);
 });
