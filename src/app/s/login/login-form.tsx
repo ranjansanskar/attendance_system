@@ -11,7 +11,17 @@ export function StudentLoginForm() {
       {state?.error && <p className={ui.error}>{state.error}</p>}
       <div>
         <label className={ui.label} htmlFor="roll_no">Roll number</label>
-        <input className={`${ui.input} text-base`} id="roll_no" name="roll_no" autoComplete="username" required />
+        <input
+          className={`${ui.input} text-base`}
+          id="roll_no"
+          name="roll_no"
+          autoComplete="username"
+          autoCapitalize="characters"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder="e.g. AEMBSTIB1201C"
+          required
+        />
       </div>
       <div>
         <label className={ui.label} htmlFor="pin">PIN</label>

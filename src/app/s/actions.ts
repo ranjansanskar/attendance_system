@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { hashPin, randomKey, sha256, verifyPin } from "@/lib/crypto";
 import { defaultPinFromPhone } from "@/lib/phone";
 import { isEasyPin } from "@/lib/pin";
+import { findStudentByRoll } from "@/lib/roll";
 import { clearStudentSession, getDeviceKey, requireStudent, setDeviceKey, setStudentSession } from "@/lib/student-session";
 import type { ActionState } from "@/components/ui";
 
@@ -21,11 +22,15 @@ export async function studentSignIn(_prev: ActionState, formData: FormData): Pro
   if (!rollNo || !/^\d{4,8}$/.test(pin)) return { error: "Enter your roll number and PIN." };
 
   const db = createAdminClient();
-  const { data: student } = await db
-    .from("students")
-    .select("id, active, pin_hash, pin_failed_count, pin_locked_until")
-    .eq("roll_no", rollNo)
-    .maybeSingle();
+  // Dots, spaces, dashes and capitals in the roll number don't matter (AEMB.STIB1201C = aembstib1201c).
+  const student = await findStudentByRoll<{
+    id: string;
+    roll_no: string;
+    active: boolean;
+    pin_hash: string | null;
+    pin_failed_count: number;
+    pin_locked_until: string | null;
+  }>(db, rollNo, "id, active, pin_hash, pin_failed_count, pin_locked_until");
 
   // Same message for unknown roll number and wrong PIN.
   const wrong: ActionState = { error: "Wrong roll number or PIN." };
