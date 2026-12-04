@@ -7,6 +7,7 @@ import { getFaceSettings } from "@/lib/face";
 import { alertChip, alertLabel, ui, type AlertStatus } from "@/components/ui";
 import { markAttendance } from "./actions";
 import { addGuest, markGuestPresent, removeGuest, reviewGuest } from "./guest-actions";
+import { StudentSearch } from "./student-search";
 
 export const metadata = { title: "Attendance" };
 export const dynamic = "force-dynamic";
@@ -106,7 +107,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     const memberIds = new Set(students.map((s) => s.id));
     const [{ data: invitedRows }, { data: allStudents }] = await Promise.all([
       db.from("batch_guests").select("id, student_id, students(name, roll_no)").eq("batch_id", batch.id).eq("session_date", date),
-      db.from("students").select("id, name, roll_no").eq("active", true).order("name"),
+      db.from("students").select("id, name, roll_no, student_batches(batches(name))").eq("active", true).order("name"),
     ]);
     const invited = (invitedRows ?? []) as unknown as { id: string; student_id: string; students: { name: string; roll_no: string } }[];
     const guestRecs = ((recs ?? []) as unknown as Rec[]).filter((r) => r.guest_status);
@@ -119,9 +120,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       ).values(),
     ].sort((a, b) => a.name.localeCompare(b.name));
     const inviteOf = new Map(invited.map((g) => [g.student_id, g.id]));
-    const pickable = ((allStudents ?? []) as { id: string; name: string; roll_no: string }[]).filter(
-      (s) => !memberIds.has(s.id) && !inviteOf.has(s.id),
-    );
+    const pickable = (
+      (allStudents ?? []) as unknown as { id: string; name: string; roll_no: string; student_batches: { batches: { name: string } | null }[] }[]
+    )
+      .filter((s) => !memberIds.has(s.id) && !inviteOf.has(s.id))
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        roll_no: s.roll_no,
+        batches: s.student_batches.map((b) => b.batches?.name).filter(Boolean).join(", "),
+      }));
 
     // Photos for review: today's selfie next to the student's first registered photo.
     const { data: refPhotos } = await db
@@ -357,18 +365,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           {canEdit && (
             <form action={addGuest} className="flex flex-wrap items-end gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
               <input type="hidden" name="batch_id" value={batch.id} />
-              <div className="min-w-56 flex-1">
-                <label className={ui.label} htmlFor="guest_student">Add a guest</label>
-                <select id="guest_student" name="student_id" required className={ui.input} defaultValue="">
-                  <option value="" disabled>
-                    Choose a student from another batch…
-                  </option>
-                  {pickable.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} · {s.roll_no}
-                    </option>
-                  ))}
-                </select>
+              <div className="min-w-64 flex-1">
+                <StudentSearch students={pickable} name="student_id" label="Add a guest (search a student from another batch)" />
               </div>
               <div>
                 <label className={ui.label} htmlFor="guest_date">For class on</label>
