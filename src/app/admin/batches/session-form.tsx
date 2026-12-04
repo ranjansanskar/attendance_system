@@ -37,6 +37,10 @@ export function SessionForm({
         </div>
         <button className={ui.button} disabled={pending}>{pending ? "Saving…" : "Apply"}</button>
       </div>
+      <label className="flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200">
+        <input type="checkbox" name="notify" defaultChecked className="h-4 w-4 accent-blue-600" />
+        Notify students&apos; parents on WhatsApp (for a cancellation or holiday today or later)
+      </label>
       <p className={ui.muted}>No attendance is taken and no absent alerts are sent on cancelled or holiday dates.</p>
     </form>
   );

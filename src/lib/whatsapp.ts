@@ -21,6 +21,10 @@ export function whatsappConfig() {
     token,
     phoneNumberId,
     template: process.env.WHATSAPP_TEMPLATE || "student_absent",
+    /** Login details: {{1}} institute, {{2}} student, {{3}} app link, {{4}} roll number, {{5}} PIN. */
+    loginTemplate: process.env.WHATSAPP_TEMPLATE_LOGIN || "student_welcome",
+    /** Class cancelled: {{1}} student, {{2}} batch, {{3}} date, {{4}} reason, {{5}} contact phone. */
+    cancelledTemplate: process.env.WHATSAPP_TEMPLATE_CANCELLED || "class_cancelled",
     language: process.env.WHATSAPP_TEMPLATE_LANG || (provider === "ycloud" ? "en_US" : "en"),
     apiVersion: process.env.WHATSAPP_API_VERSION || "v23.0",
   };
@@ -37,6 +41,11 @@ export async function sendAbsentTemplate(
   to: string,
   values: { institute: string; student: string; batch: string; date: string; contact: string },
 ): Promise<SendResult> {
+  return sendTemplate(to, whatsappConfig().template, [values.institute, values.student, values.batch, values.date, values.contact]);
+}
+
+/** Sends an approved template with its body values ({{1}}, {{2}}, …) in order. */
+export async function sendTemplate(to: string, templateName: string, values: string[]): Promise<SendResult> {
   const cfg = whatsappConfig();
   if (!cfg.configured) {
     return {
@@ -46,7 +55,7 @@ export async function sendAbsentTemplate(
     };
   }
 
-  const params = [values.institute, values.student, values.batch, values.date, values.contact].map((text) => ({
+  const params = values.map((text) => ({
     type: "text",
     text: clean(text),
   }));
@@ -61,7 +70,7 @@ export async function sendAbsentTemplate(
           to,
           type: "template",
           template: {
-            name: cfg.template,
+            name: templateName,
             language: { code: cfg.language },
             components: [{ type: "body", parameters: params }],
           },
@@ -100,7 +109,7 @@ export async function sendAbsentTemplate(
         to: to.replace(/^\+/, ""),
         type: "template",
         template: {
-          name: cfg.template,
+          name: templateName,
           language: { code: cfg.language },
           components: [{ type: "body", parameters: params }],
         },

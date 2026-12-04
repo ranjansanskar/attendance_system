@@ -2,7 +2,8 @@ import Link from "next/link";
 import { isAdminRole, requireStaff } from "@/lib/auth";
 import { ui } from "@/components/ui";
 import { ImportForm } from "./import-form";
-import { BulkPinPanel } from "./pin-panels";
+import { BulkPinPanel, SendLoginToAllPanel } from "./pin-panels";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 type Row = {
   id: string;
@@ -42,6 +43,11 @@ export default async function StudentsPage({
     a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }),
   );
   const isAdmin = isAdminRole(staff.role);
+  // Students not yet sent their login details on WhatsApp (0 before migration 0012 is run).
+  const { count: loginCount, error: loginErr } = isAdmin
+    ? await createAdminClient().from("students").select("id", { count: "exact", head: true }).eq("active", true).is("login_sent_at", null)
+    : { count: 0, error: null };
+  const loginWaiting = loginErr ? 0 : (loginCount ?? 0);
 
   return (
     <div className="space-y-6">
@@ -115,6 +121,10 @@ export default async function StudentsPage({
         <section className={ui.card}>
           <h2 className={`${ui.h2} mb-3`}>App PINs</h2>
           <BulkPinPanel />
+          <div className="mt-5 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+            <h3 className="mb-2 font-semibold text-zinc-900 dark:text-zinc-100">Login details on WhatsApp</h3>
+            <SendLoginToAllPanel waiting={loginWaiting} />
+          </div>
         </section>
       )}
 

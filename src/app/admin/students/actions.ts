@@ -8,6 +8,9 @@ import { defaultPinFromPhone, normalizePhone } from "@/lib/phone";
 import { parseCsv } from "@/lib/csv";
 import { generatePin, hashPin } from "@/lib/crypto";
 import type { ActionState } from "@/components/ui";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { appOrigin, queueLoginDetails, sendNowFor, whatsappBlocked, type LoginStudent } from "@/lib/notifications";
+import { usesDefaultPin } from "@/lib/pin";
 
 const phone = z.string().transform((v, ctx) => {
   const n = normalizePhone(v);
@@ -64,7 +67,7 @@ async function setBatches(supabase: Supabase, studentId: string, batchIds: strin
 }
 
 export async function createStudent(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const { supabase } = await requireAdmin();
+  const { supabase, staff } = await requireAdmin();
   const parsed = parseStudent(formData);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { batch_ids, ...fields } = parsed.data;
@@ -78,6 +81,19 @@ export async function createStudent(_prev: ActionState, formData: FormData): Pro
 
   const batchError = await setBatches(supabase, data.id, batch_ids);
   if (batchError) return { error: `Student saved, but batches failed: ${batchError}` };
+
+  // WhatsApp the login details (roll number + default PIN) to the parent and the student's own number.
+  const pin = defaultPinFromPhone(fields.parent_phone);
+  const db = createAdminClient();
+  if (pin && !(await whatsappBlocked(db))) {
+    const { data: st } = await db.from("students").select("pin_set_at").eq("id", data.id).single();
+    await queueLoginDetails(
+      db,
+      [{ id: data.id, name: fields.name, roll_no: fields.roll_no, parent_phone: fields.parent_phone, student_phone: fields.student_phone ?? null, pin, pin_set_at: st?.pin_set_at ?? null }],
+      { createdBy: staff.id, origin: await appOrigin() },
+    );
+    await sendNowFor(db, [data.id]);
+  }
 
   revalidatePath("/admin/students");
   redirect(`/admin/students/${data.id}`);
@@ -110,19 +126,93 @@ export async function setStudentActive(id: string, active: boolean) {
   revalidatePath(`/admin/students/${id}`);
 }
 
-export type PinResult = { pin?: string; error?: string } | undefined;
+export type PinResult = { pin?: string; error?: string; whatsapp?: string } | undefined;
 
 /** Creates a new 6-digit PIN for one student. Shown once to the admin; only the hash is stored. */
 export async function resetStudentPin(id: string, _prev: PinResult): Promise<PinResult> {
-  const { supabase } = await requireAdmin();
+  const { supabase, staff } = await requireAdmin();
   const pin = generatePin();
+  const pinSetAt = new Date().toISOString();
   const { error } = await supabase
     .from("students")
-    .update({ pin_hash: await hashPin(pin), pin_set_at: new Date().toISOString(), pin_failed_count: 0, pin_locked_until: null })
+    .update({ pin_hash: await hashPin(pin), pin_set_at: pinSetAt, pin_failed_count: 0, pin_locked_until: null })
     .eq("id", id);
   if (error) return { error: error.message };
+
+  // Also WhatsApp the new PIN, so the office doesn't have to read it out.
+  const db = createAdminClient();
+  const blocked = await whatsappBlocked(db);
+  let whatsapp = blocked ?? undefined;
+  if (!blocked) {
+    const { data: st } = await db.from("students").select("id, name, roll_no, parent_phone, student_phone").eq("id", id).single();
+    if (st) {
+      const q = await queueLoginDetails(db, [{ ...(st as Omit<LoginStudent, "pin" | "pin_set_at">), pin, pin_set_at: pinSetAt }], {
+        createdBy: staff.id,
+        origin: await appOrigin(),
+      });
+      await sendNowFor(db, [id]);
+      whatsapp = q.messages ? `Also sent by WhatsApp (${q.messages} message${q.messages === 1 ? "" : "s"}).` : undefined;
+    }
+  }
   revalidatePath(`/admin/students/${id}`);
-  return { pin };
+  return { pin, whatsapp };
+}
+
+/** WhatsApps login details (roll number + default PIN) for one student. Only while they still use the default PIN. */
+export async function sendLoginDetails(id: string, _prev: ActionState): Promise<ActionState> {
+  const { staff } = await requireAdmin();
+  const db = createAdminClient();
+  const blocked = await whatsappBlocked(db);
+  if (blocked) return { error: blocked };
+  const { data: st } = await db
+    .from("students")
+    .select("id, name, roll_no, parent_phone, student_phone, pin_hash, pin_set_at, active")
+    .eq("id", id)
+    .single();
+  if (!st?.active) return { error: "This student is inactive." };
+  const pin = defaultPinFromPhone(st.parent_phone);
+  if (!pin || !(await usesDefaultPin(st.parent_phone, st.pin_hash))) {
+    return { error: "This student's PIN has been changed, so it can't be sent. Use Reset PIN: the new PIN is WhatsApped automatically." };
+  }
+  const q = await queueLoginDetails(db, [{ ...st, pin }], { createdBy: staff.id, origin: await appOrigin() });
+  await sendNowFor(db, [id]);
+  revalidatePath(`/admin/students/${id}`);
+  return q.messages
+    ? { ok: `Login details sent by WhatsApp (${q.messages} message${q.messages === 1 ? "" : "s"}).` }
+    : { ok: "These login details were already sent." };
+}
+
+/**
+ * WhatsApps login details to every active student who hasn't been sent them yet and still uses the default PIN.
+ * Messages go out over the next few minutes (the 5-minute job sends up to 100 at a time).
+ */
+export async function sendLoginDetailsToAll(_prev: ActionState): Promise<ActionState> {
+  const { staff } = await requireAdmin();
+  const db = createAdminClient();
+  const blocked = await whatsappBlocked(db);
+  if (blocked) return { error: blocked };
+  const { data } = await db
+    .from("students")
+    .select("id, name, roll_no, parent_phone, student_phone, pin_hash, pin_set_at")
+    .eq("active", true)
+    .is("login_sent_at", null);
+  const ready: LoginStudent[] = [];
+  let changedPin = 0;
+  for (const st of data ?? []) {
+    const pin = defaultPinFromPhone(st.parent_phone);
+    if (pin && (await usesDefaultPin(st.parent_phone, st.pin_hash))) ready.push({ ...st, pin });
+    else changedPin++;
+  }
+  if (ready.length === 0) {
+    return { ok: changedPin ? `Nobody to send to: ${changedPin} student(s) have changed their PIN.` : "Everyone has already been sent their login details." };
+  }
+  const q = await queueLoginDetails(db, ready, { createdBy: staff.id, origin: await appOrigin() });
+  revalidatePath("/admin/students");
+  return {
+    ok:
+      `Login details queued for ${ready.length} student${ready.length === 1 ? "" : "s"} (${q.messages} WhatsApp messages). They go out over the next few minutes.` +
+      (changedPin ? ` Skipped ${changedPin} who changed their PIN (use Reset PIN for them).` : ""),
+  };
 }
 
 /** Unlinks the student's phone so they can log in on a new one. Logs them out everywhere. */
@@ -171,7 +261,7 @@ export async function generateMissingPins(_prev: BulkPinResult): Promise<BulkPin
  * Existing students (same roll_no) are updated.
  */
 export async function importStudents(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const { supabase } = await requireAdmin();
+  const { supabase, staff } = await requireAdmin();
   const file = formData.get("file");
   let text = String(formData.get("csv") ?? "");
   if (file instanceof File && file.size > 0) {
@@ -249,12 +339,31 @@ export async function importStudents(_prev: ActionState, formData: FormData): Pr
   if (error) return { error: error.message };
 
   let defaultPins = 0;
+  const newRolls: string[] = [];
   for (const v of valid) {
     if (existingRolls.has(v.record.roll_no!)) continue;
     const fields = await defaultPinFields(v.record.parent_phone!);
     if (!("pin_hash" in fields)) continue;
     const { error: pinErr } = await supabase.from("students").update(fields).eq("roll_no", v.record.roll_no!).is("pin_hash", null);
-    if (!pinErr) defaultPins++;
+    if (!pinErr) {
+      defaultPins++;
+      newRolls.push(v.record.roll_no!);
+    }
+  }
+
+  // WhatsApp login details to the new students (sent over the next few minutes by the 5-minute job).
+  let loginMessages = 0;
+  const adminDb = createAdminClient();
+  if (newRolls.length && !(await whatsappBlocked(adminDb))) {
+    const { data: fresh } = await adminDb
+      .from("students")
+      .select("id, name, roll_no, parent_phone, student_phone, pin_set_at")
+      .in("roll_no", newRolls);
+    const list = (fresh ?? []).flatMap((st) => {
+      const pin = defaultPinFromPhone(st.parent_phone);
+      return pin ? [{ ...st, pin }] : [];
+    });
+    loginMessages = (await queueLoginDetails(adminDb, list, { createdBy: staff.id, origin: await appOrigin() })).messages;
   }
 
   const idByRoll = new Map((saved ?? []).map((s) => [s.roll_no, s.id]));
@@ -270,6 +379,7 @@ export async function importStudents(_prev: ActionState, formData: FormData): Pr
   revalidatePath("/admin/batches");
   const summary =
     `Imported or updated ${valid.length} student${valid.length === 1 ? "" : "s"}.` +
-    (defaultPins ? ` ${defaultPins} new student${defaultPins === 1 ? "" : "s"} got the default PIN (first 6 digits of the parent's phone).` : "");
+    (defaultPins ? ` ${defaultPins} new student${defaultPins === 1 ? "" : "s"} got the default PIN (first 6 digits of the parent's phone).` : "") +
+    (loginMessages ? ` Login details are being WhatsApped (${loginMessages} messages).` : "");
   return errors.length ? { ok: summary, error: `Skipped:\n${errors.join("\n")}` } : { ok: summary };
 }

@@ -42,6 +42,26 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
       .limit(300),
     db.from("batch_sessions").select("alerts_sent_at").not("alerts_sent_at", "is", null).order("alerts_sent_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
+  // Login details and class-cancelled messages (admins only; migration 0012). Never shows the PIN.
+  const { data: noteRows, error: noteErr } = isAdmin
+    ? await db
+        .from("notifications")
+        .select("id, kind, status, to_phone, error, created_at, params, students(name, roll_no)")
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(300)
+    : { data: [], error: null };
+  const notes = (noteErr ? [] : (noteRows ?? [])) as unknown as {
+    id: string;
+    kind: "login_details" | "class_cancelled";
+    status: AlertStatus;
+    to_phone: string;
+    error: string | null;
+    created_at: string;
+    params: string[];
+    students: { name: string; roll_no: string } | null;
+  }[];
+
   // Teachers see alerts for their own batches only (this page reads with the server key).
   const scope = await allowedBatchIds();
   const alerts = ((data ?? []) as unknown as Alert[]).filter(
@@ -143,6 +163,56 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
           </div>
         )}
       </section>
+
+      {isAdmin && (
+        <section className={ui.card}>
+          <h2 className={`${ui.h2} mb-1`}>Login details and class notices</h2>
+          <p className={`${ui.muted} mb-3`}>
+            WhatsApp messages besides absent alerts: login details (roll number + PIN) and class cancelled / holiday notices.
+          </p>
+          {notes.length === 0 ? (
+            <p className={ui.muted}>None in this period.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className={ui.table}>
+                <thead>
+                  <tr>
+                    <th className={ui.th}>When</th>
+                    <th className={ui.th}>Type</th>
+                    <th className={ui.th}>Student</th>
+                    <th className={ui.th}>Details</th>
+                    <th className={ui.th}>To</th>
+                    <th className={ui.th}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {notes.map((n) => (
+                    <tr key={n.id}>
+                      <td className={`${ui.td} whitespace-nowrap text-xs`}>
+                        {n.created_at.slice(0, 10)} {formatClockIST(n.created_at)}
+                      </td>
+                      <td className={ui.td}>{n.kind === "login_details" ? "Login details" : "Class cancelled"}</td>
+                      <td className={ui.td}>
+                        {n.students?.name ?? "—"} <span className={ui.muted}>#{n.students?.roll_no}</span>
+                      </td>
+                      <td className={`${ui.td} text-xs`}>
+                        {n.kind === "class_cancelled" ? `${n.params[1]} · ${n.params[2]} · ${n.params[3]}` : `Roll ${n.params[3]}`}
+                      </td>
+                      <td className={`${ui.td} whitespace-nowrap text-xs`}>{n.to_phone}</td>
+                      <td className={ui.td}>
+                        <span title={n.error ?? undefined} className={`rounded-full px-2 py-0.5 text-xs ${alertChip[n.status]}`}>
+                          {alertLabel[n.status]}
+                        </span>
+                        {n.error && n.status !== "sent" && <span className={`${ui.muted} block text-xs`}>{n.error}</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

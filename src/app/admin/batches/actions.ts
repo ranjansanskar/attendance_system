@@ -6,6 +6,8 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { scheduleError } from "@/lib/schedule";
+import { queueClassCancelled, whatsappBlocked } from "@/lib/notifications";
+import { todayIST } from "@/lib/time";
 import type { ActionState } from "@/components/ui";
 
 const time = z.string().regex(/^\d{2}:\d{2}$/, "Enter start and end times");
@@ -133,7 +135,7 @@ const SessionSchema = z.object({
  * A cancelled/holiday session never produces absent marks or WhatsApp alerts.
  */
 export async function setSessionStatus(batchId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
-  const { supabase } = await requireAdmin();
+  const { supabase, staff } = await requireAdmin();
   const parsed = SessionSchema.safeParse({
     date: formData.get("date"),
     status: formData.get("status"),
@@ -157,7 +159,17 @@ export async function setSessionStatus(batchId: string, _prev: ActionState, form
   revalidatePath("/admin/batches");
   if (batchId !== "all") revalidatePath(`/admin/batches/${batchId}`);
   const label = status === "scheduled" ? "restored" : status === "holiday" ? "marked as holiday" : "cancelled";
-  return { ok: `${date} ${label}${batchId === "all" ? " for all batches" : ""}.` };
+  let notice = "";
+  if (status !== "scheduled" && formData.get("notify") && date >= todayIST()) {
+    const db = createAdminClient();
+    const blocked = await whatsappBlocked(db);
+    if (blocked) notice = ` ${blocked}`;
+    else {
+      const n = await queueClassCancelled(db, batchIds, date, status, note ?? null, staff.id, batchId === "all");
+      notice = n ? ` WhatsApp sent to ${n} parent${n === 1 ? "" : "s"} over the next few minutes.` : " Parents had already been told.";
+    }
+  }
+  return { ok: `${date} ${label}${batchId === "all" ? " for all batches" : ""}.${notice}` };
 }
 
 /**

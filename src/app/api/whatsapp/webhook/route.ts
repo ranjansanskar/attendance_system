@@ -25,6 +25,22 @@ export async function GET(request: Request) {
   return new Response("Forbidden", { status: 403 });
 }
 
+/** Applies a delivery update to absent alerts and to other notifications (never moving backwards). */
+async function applyStatus(ids: string[], status: string, error?: string) {
+  const db = createAdminClient();
+  for (const table of ["alerts", "notifications"] as const) {
+    if (status === "delivered" || status === "read") {
+      await db
+        .from(table)
+        .update({ status })
+        .in("wa_message_id", ids)
+        .in("status", status === "read" ? ["sent", "delivered"] : ["sent"]);
+    } else if (status === "failed") {
+      await db.from(table).update({ status: "failed", attempts: 3, error: error || "Delivery failed" }).in("wa_message_id", ids);
+    }
+  }
+}
+
 type StatusUpdate = { id: string; status: string; errors?: { title?: string; message?: string; code?: number }[] };
 
 type YCloudEvent = {
@@ -65,22 +81,12 @@ async function handleYCloud(raw: string, sigHeader: string) {
 
   const m = event.type === "whatsapp.message.updated" ? event.whatsappMessage : undefined;
   const ids = [m?.wamid, m?.id].filter((v): v is string => !!v);
-  if (m && ids.length) {
-    const db = createAdminClient();
-    if (m.status === "delivered" || m.status === "read") {
-      await db
-        .from("alerts")
-        .update({ status: m.status })
-        .in("wa_message_id", ids)
-        .in("status", m.status === "read" ? ["sent", "delivered"] : ["sent"]);
-    } else if (m.status === "failed") {
-      const code = m.errorCode ?? m.whatsappApiError?.code;
-      const error =
-        [m.whatsappApiError?.title, m.errorMessage || m.whatsappApiError?.message, code && `code ${code}`]
-          .filter(Boolean)
-          .join(" – ") || "Delivery failed";
-      await db.from("alerts").update({ status: "failed", attempts: 3, error }).in("wa_message_id", ids);
-    }
+  if (m && ids.length && m.status) {
+    const code = m.errorCode ?? m.whatsappApiError?.code;
+    const error =
+      [m.whatsappApiError?.title, m.errorMessage || m.whatsappApiError?.message, code && `code ${code}`].filter(Boolean).join(" – ") ||
+      undefined;
+    await applyStatus(ids, m.status, error);
   }
   return NextResponse.json({ ok: true });
 }
@@ -106,24 +112,9 @@ export async function POST(request: Request) {
   }
 
   const statuses = (body.entry ?? []).flatMap((e) => (e.changes ?? []).flatMap((c) => c.value?.statuses ?? []));
-  if (statuses.length) {
-    const db = createAdminClient();
-    for (const s of statuses) {
-      if (s.status === "delivered" || s.status === "read") {
-        // Never move backwards (a late "delivered" after "read").
-        await db
-          .from("alerts")
-          .update({ status: s.status })
-          .eq("wa_message_id", s.id)
-          .in("status", s.status === "read" ? ["sent", "delivered"] : ["sent"]);
-      } else if (s.status === "failed") {
-        const err = s.errors?.[0];
-        await db
-          .from("alerts")
-          .update({ status: "failed", attempts: 3, error: [err?.title, err?.message, err?.code && `code ${err.code}`].filter(Boolean).join(" – ") || "Delivery failed" })
-          .eq("wa_message_id", s.id);
-      }
-    }
+  for (const s of statuses) {
+    const err = s.errors?.[0];
+    await applyStatus([s.id], s.status, [err?.title, err?.message, err?.code && `code ${err.code}`].filter(Boolean).join(" – ") || undefined);
   }
   // Always 200 quickly, or Meta retries.
   return NextResponse.json({ ok: true });

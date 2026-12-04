@@ -364,3 +364,20 @@ Nobody can remove their own login, and the last boss/director can't be removed.
 **Setup:** Supabase → SQL Editor → run [`supabase/migrations/0011_boss_director.sql`](supabase/migrations/0011_boss_director.sql),
 then make at least one login a boss or director:
 `update staff set role = 'boss' where id = (select id from auth.users where email = 'name@example.com');`
+
+## WhatsApp: login details and class-cancelled notices
+
+Besides absent alerts, the app WhatsApps:
+- **Login details** (roll number + PIN): automatically when a student is added (form or CSV) and when a PIN is reset;
+  to the parent's number and the student's own number when different. Students page → **Send login details to N
+  students** sends them once to everyone who hasn't received them; a student's page has **Send login details**.
+- **Class cancelled / holiday**: when an admin cancels a class or marks a holiday (today or later) with **Notify
+  students' parents** ticked. An all-batches holiday sends one message per student.
+
+Each needs an approved **Utility** template (YCloud → Templates), language English (en_US):
+- `student_welcome`: Welcome to {{1}}. {{2}} can mark attendance in the Ranjan Tutorials app: {{3}} Roll number: {{4}} PIN: {{5}} Please change the PIN after the first login.
+- `class_cancelled`: Dear parent, {{1}}'s class ({{2}}) on {{3}} is cancelled: {{4}}. For any query, call {{5}}.
+
+Messages are queued and sent by the 5-minute job (a single student's straight away); the Alerts page lists them with
+delivery ticks. Nothing is sent while WhatsApp is off. The PIN is removed from the stored message once sent.
+**Setup:** run [`supabase/migrations/0012_notifications.sql`](supabase/migrations/0012_notifications.sql) in Supabase first.

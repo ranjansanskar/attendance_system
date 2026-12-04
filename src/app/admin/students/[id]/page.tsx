@@ -5,7 +5,7 @@ import { formatClockIST } from "@/lib/time";
 import { ui } from "@/components/ui";
 import { StudentForm, type StudentValues } from "../student-form";
 import { resetStudentPhone, setStudentActive, updateStudent } from "../actions";
-import { PinPanel } from "../pin-panels";
+import { PinPanel, SendLoginPanel } from "../pin-panels";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type Rec = {
@@ -32,7 +32,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
     supabase
       .from("students")
       .select(
-        "id, roll_no, name, parent_name, parent_phone, student_phone, checkin_method, active, pin_set_at, pin_locked_until, student_batches(batch_id)",
+        "id, roll_no, name, parent_name, parent_phone, student_phone, checkin_method, active, pin_set_at, pin_locked_until, login_sent_at, student_batches(batch_id)",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -119,6 +119,9 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
               {locked && " Locked after 5 wrong attempts. Resetting the PIN unlocks it."}
             </p>
             <PinPanel studentId={id} hasPin={!!student.pin_set_at} />
+            <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+              <SendLoginPanel studentId={id} sentAt={(student as { login_sent_at?: string | null }).login_sent_at ?? null} />
+            </div>
           </div>
           <div className="space-y-2">
             <h2 className={ui.h2}>Phone</h2>
