@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { formatTime, nowIST, toMinutes } from "@/lib/time";
+import { formatDate, formatTime, nowIST, toMinutes } from "@/lib/time";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
 
 /** Check-in opens this many minutes before a batch starts and stays open until it ends. */
@@ -235,7 +235,7 @@ export async function markManually(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const session = await getSession(db, input.batchId, input.date);
   if (session.status !== "scheduled") {
-    return { ok: false, error: `This class is marked as ${session.status} on ${input.date}. Restore it first.` };
+    return { ok: false, error: `This class is marked as ${session.status} on ${formatDate(input.date)}. Restore it first.` };
   }
 
   if (input.status === null) {

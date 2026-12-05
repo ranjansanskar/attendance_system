@@ -1,5 +1,5 @@
 import { isAdminRole, requireStaff } from "@/lib/auth";
-import { todayIST } from "@/lib/time";
+import { formatDate, todayIST } from "@/lib/time";
 import { firstStart, formatSchedule, type Schedule } from "@/lib/schedule";
 import { ui } from "@/components/ui";
 import { BatchForm } from "./batch-form";
@@ -82,7 +82,7 @@ export default async function BatchesPage() {
                   {(upcoming as unknown as { session_date: string; status: string; note: string | null; batches: { name: string } }[]).map(
                     (s, i) => (
                       <li key={i}>
-                        {s.session_date} · {s.batches.name} · {s.status}
+                        {formatDate(s.session_date)} · {s.batches.name} · {s.status}
                         {s.note ? ` – ${s.note}` : ""}
                       </li>
                     ),

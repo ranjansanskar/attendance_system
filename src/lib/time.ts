@@ -56,3 +56,13 @@ export function formatClockIST(iso: string): string {
     .toUpperCase();
 }
 
+
+/**
+ * Indian date format, DD/MM/YYYY: "2026-12-05" → "05/12/2026".
+ * Takes a YYYY-MM-DD date or a timestamp (timestamps are shown as the date in India).
+ */
+export function formatDate(d: string): string {
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : todayIST(new Date(d));
+  const [y, m, day] = iso.split("-");
+  return `${day}/${m}/${y}`;
+}

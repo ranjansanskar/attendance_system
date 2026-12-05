@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/time";
 import Link from "next/link";
 import { allowedBatchIds, requireStaff } from "@/lib/auth";
 import { formatClockIST, formatTime, nowIST, toMinutes, todayIST, weekdayOf } from "@/lib/time";
@@ -111,7 +112,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   <span className="font-semibold">{g.students?.name ?? "Student"}</span>
                   <span className={`${ui.muted} ml-1.5`}>#{g.students?.roll_no}</span>
                   <span className="block text-zinc-600 dark:text-zinc-400">
-                    {g.batch_sessions.batches.name} · {g.batch_sessions.session_date}
+                    {g.batch_sessions.batches.name} · {formatDate(g.batch_sessions.session_date)}
                     {g.checked_in_at ? ` · ${formatClockIST(g.checked_in_at)}` : ""} ·{" "}
                     <Link
                       className="underline"

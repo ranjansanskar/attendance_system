@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/time";
 import { useActionState } from "react";
 import { ui } from "@/components/ui";
 import { generateMissingPins, resetStudentPin, sendLoginDetails, sendLoginDetailsToAll, type BulkPinResult, type PinResult } from "./actions";
@@ -73,7 +74,7 @@ export function SendLoginPanel({ studentId, sentAt }: { studentId: string; sentA
       <button className={ui.buttonSecondary} disabled={pending}>
         {pending ? "Sending…" : sentAt ? "Send login details again" : "Send login details on WhatsApp"}
       </button>
-      <p className={ui.muted}>{sentAt ? `Last sent ${sentAt.slice(0, 10)}.` : "Not sent yet."} Goes to the parent, and the student&apos;s own number if different.</p>
+      <p className={ui.muted}>{sentAt ? `Last sent ${formatDate(sentAt)}.` : "Not sent yet."} Goes to the parent, and the student&apos;s own number if different.</p>
     </form>
   );
 }

@@ -1,3 +1,4 @@
+import { DateInput } from "@/components/date-input";
 import Link from "next/link";
 import { allowedBatchIds, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -54,11 +55,11 @@ export default async function ReportsPage({
       <form className="flex flex-wrap items-end gap-3">
         <div>
           <label className={ui.label}>From</label>
-          <input className={ui.input} type="date" name="from" defaultValue={from} max={today} />
+          <DateInput name="from" defaultValue={from} max={today} />
         </div>
         <div>
           <label className={ui.label}>To</label>
-          <input className={ui.input} type="date" name="to" defaultValue={to} max={today} />
+          <DateInput name="to" defaultValue={to} max={today} />
         </div>
         <div>
           <label className={ui.label}>Batch</label>

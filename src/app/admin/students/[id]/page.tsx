@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isAdminRole, requireStaff } from "@/lib/auth";
@@ -115,7 +116,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
           <div className="space-y-2">
             <h2 className={ui.h2}>App PIN</h2>
             <p className={ui.muted}>
-              {student.pin_set_at ? `PIN set on ${student.pin_set_at.slice(0, 10)}.` : "No PIN yet. The student can't log in."}
+              {student.pin_set_at ? `PIN set on ${formatDate(student.pin_set_at)}.` : "No PIN yet. The student can't log in."}
               {locked && " Locked after 5 wrong attempts. Resetting the PIN unlocks it."}
             </p>
             <PinPanel studentId={id} hasPin={!!student.pin_set_at} />
@@ -127,7 +128,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
             <h2 className={ui.h2}>Phone</h2>
             <p className={ui.muted}>
               {device
-                ? `Registered on ${device.registered_at.slice(0, 10)}. Only this phone can check in.`
+                ? `Registered on ${formatDate(device.registered_at)}. Only this phone can check in.`
                 : "No phone registered. The first phone the student logs in on becomes theirs."}
             </p>
             {device && (
@@ -181,7 +182,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
               <tbody>
                 {recs.map((r) => (
                   <tr key={r.id}>
-                    <td className={ui.td}>{r.batch_sessions.session_date}</td>
+                    <td className={ui.td}>{formatDate(r.batch_sessions.session_date)}</td>
                     <td className={ui.td}>{r.batch_sessions.batches.name}</td>
                     <td className={ui.td}>
                       {r.status}

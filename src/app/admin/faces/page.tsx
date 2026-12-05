@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reviewableStudentIds } from "@/lib/face-review";
-import { formatClockIST } from "@/lib/time";
+import { formatClockIST, formatDate } from "@/lib/time";
 import { ui } from "@/components/ui";
 import { reviewFaceRequest } from "./actions";
 
@@ -107,7 +107,7 @@ export default async function FaceReviewsPage() {
                   <span className={`${ui.muted} ml-2`}>#{r.students.roll_no}</span>
                   <p className={ui.muted}>{r.students.student_batches.map((b) => b.batches.name).join(", ") || "No batch"}</p>
                 </div>
-                <span className={ui.muted}>Sent {formatClockIST(r.created_at)} · {r.created_at.slice(0, 10)}</span>
+                <span className={ui.muted}>Sent {formatClockIST(r.created_at)} · {formatDate(r.created_at)}</span>
               </div>
 
               {r.dup && (
@@ -140,7 +140,7 @@ export default async function FaceReviewsPage() {
                     <div className="flex gap-2">
                       {selfies.map((s) =>
                         url.get(s.path) ? (
-                          <a key={s.path} href={url.get(s.path)} target="_blank" rel="noreferrer" title={s.at.slice(0, 10)}>
+                          <a key={s.path} href={url.get(s.path)} target="_blank" rel="noreferrer" title={formatDate(s.at)}>
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={url.get(s.path)} alt="Check-in selfie" className="h-32 w-28 rounded-xl object-cover" />
                           </a>
@@ -186,7 +186,7 @@ export default async function FaceReviewsPage() {
                 <span className={r.status === "approved" ? "text-green-700 dark:text-green-400" : "text-red-700 dark:text-red-400"}>
                   {r.status === "approved" ? "Approved" : `Rejected${r.note ? `: ${r.note}` : ""}`}
                   {r.staff ? ` · by ${r.staff.name}` : ""}
-                  {r.reviewed_at ? ` · ${r.reviewed_at.slice(0, 10)}` : ""}
+                  {r.reviewed_at ? ` · ${formatDate(r.reviewed_at)}` : ""}
                 </span>
               </li>
             ))}

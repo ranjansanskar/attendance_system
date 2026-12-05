@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/date-input";
 import { useActionState } from "react";
 import { ui, type ActionState } from "@/components/ui";
 
@@ -21,7 +22,7 @@ export function SessionForm({
       <div className="grid gap-3 sm:grid-cols-[auto_auto_1fr_auto] sm:items-end">
         <div>
           <label className={ui.label}>Date</label>
-          <input className={ui.input} type="date" name="date" defaultValue={defaultDate} required />
+          <DateInput name="date" defaultValue={defaultDate} required />
         </div>
         <div>
           <label className={ui.label}>Mark as</label>

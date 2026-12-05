@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { requireStudent } from "@/lib/student-session";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { formatClockIST, formatTime, nowIST } from "@/lib/time";
+import { formatClockIST, formatDate, formatTime, nowIST } from "@/lib/time";
 import { chipBase, statusChip, statusLabel, statusSymbol, ui } from "@/components/ui";
 import { Logo } from "@/components/logo";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
@@ -310,7 +310,7 @@ export default async function StudentHome() {
             {extras.map((e, i) => (
               <li key={i} className="flex items-center justify-between gap-2 py-2.5">
                 <span>
-                  {e.batch_sessions.session_date.slice(8)}/{e.batch_sessions.session_date.slice(5, 7)} ·{" "}
+                  {formatDate(e.batch_sessions.session_date)} ·{" "}
                   {e.batch_sessions.batches.name}
                 </span>
                 <span
@@ -337,7 +337,7 @@ export default async function StudentHome() {
             {recs.slice(0, 10).map((r, i) => (
               <li key={i} className="flex items-center justify-between gap-2 py-2.5">
                 <span>
-                  {r.batch_sessions.session_date.slice(8)}/{r.batch_sessions.session_date.slice(5, 7)} ·{" "}
+                  {formatDate(r.batch_sessions.session_date)} ·{" "}
                   {r.batch_sessions.batches.name}
                 </span>
                 <span className={`${chipBase} ${statusChip[r.status]}`}>

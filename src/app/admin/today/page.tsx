@@ -1,7 +1,8 @@
+import { DateInput } from "@/components/date-input";
 import Link from "next/link";
 import { allowedBatchIds, isAdminRole, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { formatClockIST, formatTime, nowIST, toMinutes, weekdayOf } from "@/lib/time";
+import { formatClockIST, formatDate, formatTime, nowIST, toMinutes, weekdayOf } from "@/lib/time";
 import { batchesOnDay, firstStart, formatSchedule, ruleFor, type Schedule } from "@/lib/schedule";
 import { getFaceSettings } from "@/lib/face";
 import { alertChip, alertLabel, ui, type AlertStatus } from "@/components/ui";
@@ -185,7 +186,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         )}
         {cancelled && (
           <p className={ui.error}>
-            This class is marked as {session.status} on {date}
+            This class is marked as {session.status} on {formatDate(date)}
             {session.note ? ` (${session.note})` : ""}. Restore it on the batch page to take attendance.
           </p>
         )}
@@ -370,7 +371,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               </div>
               <div>
                 <label className={ui.label} htmlFor="guest_date">For class on</label>
-                <input id="guest_date" name="date" type="date" defaultValue={date} min={date < now.date ? date : now.date} className={ui.input} />
+                <DateInput id="guest_date" name="date" defaultValue={date} min={date < now.date ? date : now.date} />
               </div>
               <button className={ui.button}>Add guest</button>
             </form>
@@ -386,7 +387,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       <form className="flex flex-wrap items-end gap-3">
         <div>
           <label className={ui.label}>Date</label>
-          <input className={ui.input} type="date" name="date" defaultValue={date} max={now.date} />
+          <DateInput name="date" defaultValue={date} max={now.date} />
         </div>
         <div>
           <label className={ui.label}>Batch</label>
@@ -410,7 +411,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <p className={ui.muted}>
           {batch.name} ·{" "}
           {rule ? `${formatTime(rule.start_time)}–${formatTime(rule.end_time)}` : `no class on this weekday (${formatSchedule(batch.schedule)})`}{" "}
-          · {date}. Highlighted rows are worth a look: compare the two photos.
+          · {formatDate(date)}. Highlighted rows are worth a look: compare the two photos.
         </p>
       )}
       {content}

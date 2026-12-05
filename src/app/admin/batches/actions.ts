@@ -7,7 +7,7 @@ import { requireAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { scheduleError } from "@/lib/schedule";
 import { queueClassCancelled, whatsappBlocked } from "@/lib/notifications";
-import { todayIST } from "@/lib/time";
+import { formatDate, todayIST } from "@/lib/time";
 import type { ActionState } from "@/components/ui";
 
 const time = z.string().regex(/^\d{2}:\d{2}$/, "Enter start and end times");
@@ -171,7 +171,7 @@ export async function setSessionStatus(batchId: string, _prev: ActionState, form
       notice = n ? ` WhatsApp sent to ${n} parent${n === 1 ? "" : "s"} over the next few minutes.` : " Parents had already been told.";
     }
   }
-  return { ok: `${date} ${label}${batchId === "all" ? " for all batches" : ""}.${notice}` };
+  return { ok: `${formatDate(date)} ${label}${batchId === "all" ? " for all batches" : ""}.${notice}` };
 }
 
 /**

@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/date-input";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { chipBase, statusChip, statusLabel, statusSymbol, ui } from "@/components/ui";
@@ -31,10 +32,8 @@ export function ReasonsTable({ reasons, from, to }: { reasons: ReasonRow[]; from
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <label className={ui.label} htmlFor="reason-date">Date</label>
-          <input
+          <DateInput
             id="reason-date"
-            type="date"
-            className={ui.input}
             value={date}
             min={from}
             max={to}

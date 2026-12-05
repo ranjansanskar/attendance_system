@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isAdminRole, type PanelRole, requireStaff, ROLE_LABEL } from "@/lib/auth";
@@ -145,7 +146,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
             <ul className="mt-4 space-y-1 text-sm text-zinc-700 dark:text-zinc-300">
               {sessions.map((s) => (
                 <li key={s.session_date}>
-                  {s.session_date} · {s.status}
+                  {formatDate(s.session_date)} · {s.status}
                   {s.note ? ` – ${s.note}` : ""}
                 </li>
               ))}

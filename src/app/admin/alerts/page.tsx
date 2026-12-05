@@ -2,7 +2,7 @@ import Link from "next/link";
 import { allowedBatchIds, isAdminRole, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { whatsappConfig } from "@/lib/whatsapp";
-import { formatClockIST, nowIST } from "@/lib/time";
+import { formatClockIST, formatDate, nowIST } from "@/lib/time";
 import { alertChip, alertLabel, ui, type AlertStatus } from "@/components/ui";
 import { retryAlert } from "./actions";
 import { RunNowForm, TestMessageForm, WhatsappSettingsForm } from "./forms";
@@ -137,7 +137,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                 {alerts.map((a) => (
                   <tr key={a.id}>
                     <td className={ui.td}>
-                      {a.attendance?.batch_sessions.session_date ?? a.created_at.slice(0, 10)}
+                      {formatDate(a.attendance?.batch_sessions.session_date ?? a.created_at)}
                       {a.sent_at && <span className={`${ui.muted} block`}>{formatClockIST(a.sent_at)}</span>}
                     </td>
                     <td className={ui.td}>
@@ -189,7 +189,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                   {notes.map((n) => (
                     <tr key={n.id}>
                       <td className={`${ui.td} whitespace-nowrap text-xs`}>
-                        {n.created_at.slice(0, 10)} {formatClockIST(n.created_at)}
+                        {formatDate(n.created_at)} {formatClockIST(n.created_at)}
                       </td>
                       <td className={ui.td}>{n.kind === "login_details" ? "Login details" : "Class cancelled"}</td>
                       <td className={ui.td}>
