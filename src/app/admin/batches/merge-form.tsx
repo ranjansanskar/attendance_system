@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { ui, type ActionState } from "@/components/ui";
+import { SearchSelect } from "@/components/search-select";
 
 export function MergeForm({
   action,
@@ -28,14 +29,12 @@ export function MergeForm({
       <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <div>
           <label className={ui.label}>Batch to merge into this one</label>
-          <select className={ui.input} name="source_id" defaultValue="" required>
-            <option value="" disabled>Choose…</option>
-            {others.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name} · {b.timings}
-              </option>
-            ))}
-          </select>
+          <SearchSelect
+            name="source_id"
+            required
+            placeholder="Choose…"
+            options={others.map((b) => ({ value: b.id, label: b.name, hint: b.timings }))}
+          />
         </div>
         <div>
           <label className={ui.label}>Rename this batch to (optional)</label>

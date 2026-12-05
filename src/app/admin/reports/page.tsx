@@ -16,6 +16,7 @@ import { Summary } from "./summary";
 import { StudentFinder, StudentTable } from "./student-search";
 import { PrintButton } from "./print-button";
 import { SendReport } from "./send-report";
+import { SearchSelect } from "@/components/search-select";
 
 export const metadata = { title: "Reports" };
 export const dynamic = "force-dynamic";
@@ -156,15 +157,14 @@ export default async function ReportsPage({
           </div>
           <div>
             <label className={ui.label}>Batch</label>
-            <select className={ui.input} name="batch" defaultValue={batchId ?? ""}>
-              <option value="">{f.centreName ? `All ${f.centreName} batches` : scope ? "All my batches" : "All batches"}</option>
-              {allBatches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                  {b.active ? "" : " (inactive)"}
-                </option>
-              ))}
-            </select>
+            <SearchSelect
+              name="batch"
+              defaultValue={batchId ?? ""}
+              options={[
+                { value: "", label: f.centreName ? `All ${f.centreName} batches` : scope ? "All my batches" : "All batches" },
+                ...allBatches.map((b) => ({ value: b.id, label: `${b.name}${b.active ? "" : " (inactive)"}` })),
+              ]}
+            />
           </div>
           <div className="w-28">
             <label className={ui.label}>Flag below (%)</label>

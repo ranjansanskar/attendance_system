@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { ui } from "@/components/ui";
 import { addRollsToBatch, addStudentsToBatch, copyBatchStudents, removeStudentsFromBatch, type BulkResult } from "../../students/bulk-actions";
+import { SearchSelect } from "@/components/search-select";
 
 export type Member = { id: string; roll_no: string; name: string; checkin_method: string; active: boolean; today: { status: string; time: string | null } | null };
 export type Candidate = { id: string; name: string; roll_no: string; batches: string };
@@ -160,12 +161,13 @@ export function BatchMembers({
             >
               <div className="min-w-60 flex-1">
                 <label className={ui.label} htmlFor="copy-from">Add everyone from</label>
-                <select id="copy-from" className={ui.input} value={source} onChange={(e) => setSource(e.target.value)}>
-                  <option value="">Choose a batch…</option>
-                  {otherBatches.map((b) => (
-                    <option key={b.id} value={b.id}>{b.name}</option>
-                  ))}
-                </select>
+                <SearchSelect
+                  id="copy-from"
+                  value={source}
+                  onChange={setSource}
+                  placeholder="Choose a batch…"
+                  options={otherBatches.map((b) => ({ value: b.id, label: b.name }))}
+                />
               </div>
               <button className={ui.button} disabled={pending || !source}>{pending ? "Copying…" : "Copy students"}</button>
               <p className={`${ui.muted} w-full`}>They stay in their old batch too. Use the Students page to move students instead.</p>

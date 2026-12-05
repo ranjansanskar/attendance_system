@@ -9,6 +9,7 @@ import { alertChip, alertLabel, ui, type AlertStatus } from "@/components/ui";
 import { markAttendance } from "./actions";
 import { addGuest, markGuestPresent, removeGuest, reviewGuest } from "./guest-actions";
 import { StudentSearch } from "./student-search";
+import { SearchSelect } from "@/components/search-select";
 
 export const metadata = { title: "Attendance" };
 export const dynamic = "force-dynamic";
@@ -391,17 +392,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </div>
         <div>
           <label className={ui.label}>Batch</label>
-          <select className={ui.input} name="batch" defaultValue={batch?.id}>
-            {batches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-                {(() => {
-                  const r = ruleFor(b.schedule, weekday);
-                  return r ? ` · ${formatTime(r.start_time)}` : " (not on this day)";
-                })()}
-              </option>
-            ))}
-          </select>
+          <SearchSelect
+            name="batch"
+            defaultValue={batch?.id ?? ""}
+            options={batches.map((b) => {
+              const r = ruleFor(b.schedule, weekday);
+              return { value: b.id, label: b.name, hint: r ? formatTime(r.start_time) : "not on this day" };
+            })}
+          />
         </div>
         <button className={ui.buttonSecondary}>Show</button>
         <Link href="/admin/today" className="pb-2 text-sm underline">Now</Link>

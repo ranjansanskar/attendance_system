@@ -5,6 +5,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { ui } from "@/components/ui";
 import type { Issue, PreviewRow, RawRow } from "@/lib/student-import";
 import { commitImport, previewImportFile, recheckImport, type CommitResult } from "../import-actions";
+import { SearchSelect } from "@/components/search-select";
 
 type BatchOpt = { id: string; name: string; centre: string | null };
 type Filter = "all" | "error" | "new" | "update" | "same";
@@ -180,15 +181,12 @@ export function ImportWizard({ batches }: { batches: BatchOpt[] }) {
             </label>
             <div className="mt-4">
               <label className={ui.label} htmlFor="extra-batch">Also add everyone in the file to a batch (optional)</label>
-              <select id="extra-batch" className={ui.input} value={extra} onChange={(e) => setExtra(e.target.value)}>
-                <option value="">No, use the batches in the file</option>
-                {batches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                    {b.centre ? ` · ${b.centre}` : ""}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect
+                id="extra-batch"
+                value={extra}
+                onChange={setExtra}
+                options={[{ value: "", label: "No, use the batches in the file" }, ...batches.map((b) => ({ value: b.id, label: b.name, group: b.centre }))]}
+              />
               <p className={`${ui.muted} mt-1`}>Handy when the whole file is one batch: then the file doesn&apos;t need a batch column.</p>
             </div>
           </section>

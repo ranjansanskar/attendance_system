@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { ui } from "@/components/ui";
 import { addStaff, changeOwnPassword, resetStaffPassword } from "./staff-actions";
+import { SearchSelect } from "@/components/search-select";
 
 type Role = "boss" | "director" | "admin" | "teacher" | "kiosk";
 const LABEL: Record<Role, string> = { boss: "Boss", director: "Director", admin: "Admin", teacher: "Teacher", kiosk: "Kiosk device" };
@@ -18,15 +19,12 @@ export function AddStaffForm({ roles }: { roles: Role[] }) {
         <input className={ui.input} name="name" placeholder="Name" required />
         <input className={ui.input} name="email" type="email" placeholder="Email (used to log in)" required />
         <input className={ui.input} name="password" type="text" placeholder="Password (8+ characters)" minLength={8} required />
-        <select className={ui.input} name="role" defaultValue="teacher">
-          {(["teacher", "kiosk", "admin", "director", "boss"] as Role[])
-            .filter((r) => roles.includes(r))
-            .map((r) => (
-              <option key={r} value={r}>
-                {LABEL[r]}
-              </option>
-            ))}
-        </select>
+        <SearchSelect
+          name="role"
+          aria-label="Role"
+          defaultValue="teacher"
+          options={(["teacher", "kiosk", "admin", "director", "boss"] as Role[]).filter((r) => roles.includes(r)).map((r) => ({ value: r, label: LABEL[r] }))}
+        />
       </div>
       <button className={ui.button} disabled={pending}>{pending ? "Creating…" : "Add login"}</button>
       <p className={ui.muted}>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { ui } from "@/components/ui";
+import { SearchSelect, type SelectOption } from "@/components/search-select";
 import { addStudentsToBatch, moveStudentsToBatch, removeStudentsFromBatch, setStudentsActive, type BulkResult } from "./bulk-actions";
 
 export type StudentListRow = {
@@ -55,29 +56,11 @@ export function StudentTable({
       return n;
     });
 
-  const grouped = useMemo(() => {
-    const m = new Map<string, BatchOption[]>();
-    for (const b of batches) m.set(b.centre ?? "Other", [...(m.get(b.centre ?? "Other") ?? []), b]);
-    return [...m.entries()];
+  const batchOptions: SelectOption[] = useMemo(() => {
+    const centres = new Set(batches.map((b) => b.centre ?? "Other"));
+    return batches.map((b) => ({ value: b.id, label: b.name, group: centres.size > 1 ? (b.centre ?? "Other") : null }));
   }, [batches]);
-  const options = (
-    <>
-      <option value="">Choose a batch…</option>
-      {grouped.map(([centre, list]) =>
-        grouped.length > 1 ? (
-          <optgroup key={centre} label={centre}>
-            {list.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </optgroup>
-        ) : (
-          list.map((b) => (
-            <option key={b.id} value={b.id}>{b.name}</option>
-          ))
-        ),
-      )}
-    </>
-  );
+  const pickerClass = "min-h-10 w-56 rounded-xl bg-white px-3 text-sm text-zinc-900";
 
   const run = () => {
     const list = [...selected];
@@ -160,38 +143,41 @@ export function StudentTable({
           <span className="px-1 text-sm font-semibold">
             <span className="font-display text-lg tabular-nums">{selected.size}</span> selected
           </span>
-          <select
-            aria-label="Action"
-            className="min-h-10 rounded-xl bg-white/10 px-3 text-sm font-semibold text-white [&>option]:text-zinc-900"
-            value={op}
-            onChange={(e) => {
-              setOp(e.target.value as Op);
-              setResult(null);
-            }}
-          >
-            <option value="add">Add to batch</option>
-            <option value="remove">Remove from batch</option>
-            <option value="move">Move between batches</option>
-            <option value="deactivate">Mark inactive (left)</option>
-            <option value="activate">Mark active again</option>
-          </select>
+          <div className="w-52">
+            <SearchSelect
+              aria-label="Action"
+              className="min-h-10 w-full rounded-xl bg-white/10 px-3 text-sm font-semibold text-white"
+              value={op}
+              onChange={(v) => {
+                setOp(v as Op);
+                setResult(null);
+              }}
+              options={[
+                { value: "add", label: "Add to batch" },
+                { value: "remove", label: "Remove from batch" },
+                { value: "move", label: "Move between batches" },
+                { value: "deactivate", label: "Mark inactive (left)" },
+                { value: "activate", label: "Mark active again" },
+              ]}
+              listClassName="bottom-full mb-1"
+            />
+          </div>
           {op === "move" && (
             <>
-              <select aria-label="From batch" className="min-h-10 max-w-56 rounded-xl bg-white px-3 text-sm text-zinc-900" value={from} onChange={(e) => setFrom(e.target.value)}>
-                {options}
-              </select>
+              <SearchSelect aria-label="From batch" className={pickerClass} value={from} onChange={setFrom} placeholder="From batch…" options={batchOptions} listClassName="bottom-full mb-1" />
               <span aria-hidden="true">→</span>
             </>
           )}
           {needsBatch && (
-            <select
+            <SearchSelect
               aria-label={op === "move" ? "To batch" : "Batch"}
-              className="min-h-10 max-w-56 rounded-xl bg-white px-3 text-sm text-zinc-900"
+              className={pickerClass}
               value={target}
-              onChange={(e) => setTarget(e.target.value)}
-            >
-              {options}
-            </select>
+              onChange={setTarget}
+              placeholder={op === "move" ? "To batch…" : "Choose a batch…"}
+              options={batchOptions}
+              listClassName="bottom-full mb-1"
+            />
           )}
           <button
             type="button"

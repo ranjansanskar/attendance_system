@@ -5,6 +5,7 @@ import { reviewableStudentIds } from "@/lib/face-review";
 import { formatClockIST, formatDate } from "@/lib/time";
 import { ui } from "@/components/ui";
 import { reviewFaceRequest } from "./actions";
+import { SearchSelect } from "@/components/search-select";
 
 export const metadata = { title: "Face reviews" };
 export const dynamic = "force-dynamic";
@@ -160,11 +161,12 @@ export default async function FaceReviewsPage() {
                   <input type="hidden" name="request_id" value={r.id} />
                   <div>
                     <label className={ui.label} htmlFor={`note-${r.id}`}>Reason (shown to the student)</label>
-                    <select id={`note-${r.id}`} name="note" className={ui.input} defaultValue={REJECT_REASONS[0]}>
-                      {REJECT_REASONS.map((x) => (
-                        <option key={x}>{x}</option>
-                      ))}
-                    </select>
+                    <SearchSelect
+                      id={`note-${r.id}`}
+                      name="note"
+                      defaultValue={REJECT_REASONS[0]}
+                      options={REJECT_REASONS.map((x) => ({ value: x, label: x }))}
+                    />
                   </div>
                   <button name="decision" value="reject" className={ui.buttonDanger}>Reject</button>
                 </form>

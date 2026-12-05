@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { ui, type ActionState } from "@/components/ui";
 import { WEEKDAYS } from "@/lib/time";
 import type { Schedule } from "@/lib/schedule";
+import { SearchSelect } from "@/components/search-select";
 
 export type BatchValues = {
   name: string;
@@ -59,22 +60,14 @@ export function BatchForm({
       {centres && centres.length > 0 && (
         <div className="max-w-sm">
           <label className={ui.label} htmlFor="centre_id">Centre</label>
-          <select
-            className={ui.input}
+          <SearchSelect
             id="centre_id"
             name="centre_id"
             required
+            placeholder="Choose the centre…"
             defaultValue={initial.centre_id ?? (centres.length === 1 ? centres[0].id : "")}
-          >
-            <option value="" disabled>
-              Choose the centre…
-            </option>
-            {centres.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            options={centres.map((c) => ({ value: c.id, label: c.name }))}
+          />
           <p className={`${ui.muted} mt-1 text-xs`}>Phone check-in for this batch only works at this centre.</p>
         </div>
       )}

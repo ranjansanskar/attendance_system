@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { ui, type ActionState } from "@/components/ui";
+import { SearchSelect } from "@/components/search-select";
 
 export type StudentValues = {
   roll_no: string;
@@ -62,10 +63,14 @@ export function StudentForm({
         </div>
         <div>
           <label className={ui.label}>Check-in method</label>
-          <select className={ui.input} name="checkin_method" defaultValue={initial.checkin_method}>
-            <option value="phone">Own smartphone</option>
-            <option value="kiosk">Kiosk (no smartphone)</option>
-          </select>
+          <SearchSelect
+            name="checkin_method"
+            defaultValue={initial.checkin_method}
+            options={[
+              { value: "phone", label: "Own smartphone" },
+              { value: "kiosk", label: "Kiosk (no smartphone)" },
+            ]}
+          />
         </div>
       </div>
       <fieldset>

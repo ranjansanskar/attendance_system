@@ -3,6 +3,7 @@
 import { DateInput } from "@/components/date-input";
 import { useActionState } from "react";
 import { ui, type ActionState } from "@/components/ui";
+import { SearchSelect } from "@/components/search-select";
 
 /** Cancel a class / mark a holiday / restore it, for one batch or all batches. */
 export function SessionForm({
@@ -26,11 +27,15 @@ export function SessionForm({
         </div>
         <div>
           <label className={ui.label}>Mark as</label>
-          <select className={ui.input} name="status" defaultValue={allBatches ? "holiday" : "cancelled"}>
-            <option value="holiday">Holiday</option>
-            <option value="cancelled">Class cancelled</option>
-            <option value="scheduled">Restore (normal class)</option>
-          </select>
+          <SearchSelect
+            name="status"
+            defaultValue={allBatches ? "holiday" : "cancelled"}
+            options={[
+              { value: "holiday", label: "Holiday" },
+              { value: "cancelled", label: "Class cancelled" },
+              { value: "scheduled", label: "Restore (normal class)" },
+            ]}
+          />
         </div>
         <div>
           <label className={ui.label}>Note (optional)</label>

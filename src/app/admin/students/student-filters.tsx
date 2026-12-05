@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";
 import { ui } from "@/components/ui";
+import { SearchSelect } from "@/components/search-select";
 
 type BatchOpt = { id: string; name: string; centre_id: string | null };
 type CentreOpt = { id: string; name: string };
@@ -61,22 +62,16 @@ export function StudentFilters({
       {centres && centres.length > 1 && (
         <div>
           <label className={ui.label} htmlFor="student-centre">Centre</label>
-          <select
+          <SearchSelect
             id="student-centre"
-            className={ui.input}
             value={centre}
-            onChange={(e) => {
-              const c = e.target.value;
+            onChange={(c) => {
               // Keep the chosen batch only if it belongs to the new centre.
               const keep = batches.find((b) => b.id === batch && (!c || b.centre_id === c));
               go({ centre: c, batch: keep ? batch : "" });
             }}
-          >
-            <option value="">All centres</option>
-            {centres.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
+            options={[{ value: "", label: "All centres" }, ...centres.map((c) => ({ value: c.id, label: c.name }))]}
+          />
         </div>
       )}
       <BatchPicker batches={inCentre} value={batch} onPick={(id) => go({ batch: id })} />

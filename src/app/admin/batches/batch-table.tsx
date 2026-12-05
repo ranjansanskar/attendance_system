@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ui } from "@/components/ui";
+import { SearchSelect } from "@/components/search-select";
 
 export type BatchListRow = {
   id: string;
@@ -60,23 +61,26 @@ export function BatchTable({ rows, showCentre, isAdmin }: { rows: BatchListRow[]
         {showCentre && (
           <div>
             <label className={ui.label} htmlFor="batch-centre">Centre</label>
-            <select id="batch-centre" className={ui.input} value={centre} onChange={(e) => setCentre(e.target.value)}>
-              <option value="">All centres</option>
-              {centres.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
+            <SearchSelect
+              id="batch-centre"
+              value={centre}
+              onChange={setCentre}
+              options={[{ value: "", label: "All centres" }, ...centres.map((c) => ({ value: c, label: c }))]}
+            />
           </div>
         )}
         <div>
           <label className={ui.label} htmlFor="batch-teacher">Teacher</label>
-          <select id="batch-teacher" className={ui.input} value={teacher} onChange={(e) => setTeacher(e.target.value)}>
-            <option value="">All teachers</option>
-            {teachers.map((t) => (
-              <option key={t} value={t}>{t}</option>
-            ))}
-            {isAdmin && anyWithoutTeacher && <option value={NONE}>No teacher yet</option>}
-          </select>
+          <SearchSelect
+            id="batch-teacher"
+            value={teacher}
+            onChange={setTeacher}
+            options={[
+              { value: "", label: "All teachers" },
+              ...teachers.map((t) => ({ value: t, label: t })),
+              ...(isAdmin && anyWithoutTeacher ? [{ value: NONE, label: "No teacher yet" }] : []),
+            ]}
+          />
         </div>
       </div>
 

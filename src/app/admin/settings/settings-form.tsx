@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { ui } from "@/components/ui";
 import { saveSettings } from "./actions";
+import { SearchSelect } from "@/components/search-select";
 
 type Settings = {
   institute_name: string;
@@ -50,11 +51,15 @@ export function SettingsForm({ initial, showLocation = true }: { initial: Settin
       <div className="grid gap-4 border-t border-zinc-200 pt-4 sm:grid-cols-2 dark:border-zinc-800">
         <div>
           <label className={ui.label}>Face check on phone check-in</label>
-          <select className={ui.input} name="face_mode" defaultValue={initial.face_mode}>
-            <option value="if_enrolled">Only for students with a registered face</option>
-            <option value="required">Required for everyone</option>
-            <option value="off">Off</option>
-          </select>
+          <SearchSelect
+            name="face_mode"
+            defaultValue={initial.face_mode}
+            options={[
+              { value: "if_enrolled", label: "Only for students with a registered face" },
+              { value: "required", label: "Required for everyone" },
+              { value: "off", label: "Off" },
+            ]}
+          />
         </div>
         <div>
           <label className={ui.label}>Face match level needed (%)</label>
