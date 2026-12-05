@@ -1,102 +1,126 @@
 import Link from "next/link";
-import { allowedBatchIds, requireStaff } from "@/lib/auth";
-import { formatClockIST, formatDate, formatTime, nowIST, toMinutes, todayIST, weekdayOf } from "@/lib/time";
-import { isOpenAt } from "@/lib/checkin";
-import { batchesOnDay, type Schedule } from "@/lib/schedule";
+import { allowedBatchIds, isAdminRole, isTopRole, requireStaff } from "@/lib/auth";
+import { formatClockIST, formatDate, formatTime } from "@/lib/time";
 import { ui } from "@/components/ui";
-import { DayTimeline, type TimelineBatch } from "./day-timeline";
+import { DayTimeline } from "./day-timeline";
 import { reviewGuest } from "./today/guest-actions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pendingFaceRequestCount } from "@/lib/face-review";
+import { loadDashboard } from "@/lib/dashboard";
+import { AutoRefresh } from "./_dashboard/auto-refresh";
+import { NowBanner } from "./_dashboard/now-banner";
+import { Attention, type AttentionItem } from "./_dashboard/attention";
+import { FollowUps } from "./_dashboard/follow-up";
+import { AttendanceGrid } from "./_dashboard/attendance-grid";
+import { CentreCompare } from "./_dashboard/centre-compare";
+import { TeacherClasses } from "./_dashboard/teacher-classes";
+import { EmptyDay } from "./_dashboard/empty-day";
 
-type Batch = {
-  id: string;
-  name: string;
-  schedule: Schedule;
-  student_batches: { count: number }[];
-};
-
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
-  const { supabase } = await requireStaff();
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ error?: string; centre?: string }> }) {
+  const { error, centre: centreParam } = await searchParams;
+  const { supabase, staff } = await requireStaff();
   const scope = await allowedBatchIds(); // null = admin; [] = teacher with no batches yet
+  const isAdmin = isAdminRole(staff.role);
+  const isTeacher = !!scope;
+  const db = createAdminClient();
+
+  const d = await loadDashboard(db, { scope, centre: centreParam ?? null, isAdmin });
+
   // Guest check-ins waiting for approval in batches this person can see (row-level security limits teachers).
-  const { data: pendingRows } = await supabase
-    .from("attendance")
-    .select("id, checked_in_at, students(name, roll_no), batch_sessions!inner(session_date, batch_id, batches(name))")
-    .eq("guest_status", "pending")
-    .order("checked_in_at", { ascending: false })
-    .limit(30);
-  const faceReviews = await pendingFaceRequestCount(createAdminClient());
+  const [{ data: pendingRows }, faceReviews] = await Promise.all([
+    supabase
+      .from("attendance")
+      .select("id, checked_in_at, students(name, roll_no), batch_sessions!inner(session_date, batch_id, batches(name))")
+      .eq("guest_status", "pending")
+      .in("batch_sessions.batch_id", d.viewIds.length ? d.viewIds : ["00000000-0000-0000-0000-000000000000"])
+      .order("checked_in_at", { ascending: false })
+      .limit(30),
+    pendingFaceRequestCount(db),
+  ]);
   const pending = (pendingRows ?? []) as unknown as {
     id: string;
     checked_in_at: string | null;
     students: { name: string; roll_no: string } | null;
     batch_sessions: { session_date: string; batch_id: string; batches: { name: string } };
   }[];
-  const today = todayIST();
-  const weekday = weekdayOf(today);
 
-  const [students, batches, sessions, todayMarks, noFace] = await Promise.all([
-    supabase.from("students").select("id", { count: "exact", head: true }).eq("active", true),
-    supabase
-      .from("batches")
-      .select("id, name, schedule, student_batches(count)")
-      .eq("active", true),
-    supabase.from("batch_sessions").select("batch_id, status, note").eq("session_date", today),
-    supabase
-      .from("attendance")
-      .select("status, batch_sessions!inner(batch_id, session_date)")
-      .eq("batch_sessions.session_date", today)
-      .is("guest_status", null), // guests are additional classes, not part of a batch's count
-    supabase.from("students").select("id, face_embeddings(count)").eq("active", true),
-  ]);
+  const absentRun = d.followUps.filter((f) => f.absentRun >= 3).length;
+  const low = d.followUps.length - absentRun;
+  const attention: AttentionItem[] = [
+    { key: "guests", count: pending.length, text: "guest check-ins waiting for approval", href: "#guests", action: "Review", tone: "amber" },
+    { key: "absent", count: absentRun, text: "students absent 3 classes or more in a row", href: "#follow-up", action: "Call", tone: "red" },
+    { key: "faces", count: faceReviews, text: "face registrations from students to review", href: "/admin/faces", action: "Review", tone: "amber" },
+    ...(isAdmin
+      ? [{ key: "wa", count: d.failedMessages, text: "WhatsApp messages failed in the last 7 days", href: "/admin/alerts", action: "See why", tone: "red" as const }]
+      : []),
+    ...(isAdmin
+      ? [{ key: "teacher", count: d.noTeacher.length, text: `batches with no teacher (${d.noTeacher.slice(0, 3).map((b) => b.name).join(", ")}${d.noTeacher.length > 3 ? "…" : ""})`, href: "/admin/batches", action: "Assign", tone: "amber" as const }]
+      : []),
+    { key: "low", count: low, text: "students below 75% in the last 30 days", href: "#follow-up", action: "See", tone: "amber" },
+    { key: "noface", count: d.withoutFace, text: "students without a registered face", href: "/admin/students", action: "Open", tone: "blue" },
+  ];
 
-  const todays = batchesOnDay((batches.data ?? []) as Batch[], weekday);
-  const statusByBatch = new Map((sessions.data ?? []).map((s) => [s.batch_id, s]));
-  const counts = new Map<string, { present: number; late: number; absent: number }>();
-  for (const m of (todayMarks.data ?? []) as unknown as { status: "present" | "late" | "absent"; batch_sessions: { batch_id: string } }[]) {
-    const c = counts.get(m.batch_sessions.batch_id) ?? { present: 0, late: 0, absent: 0 };
-    c[m.status]++;
-    counts.set(m.batch_sessions.batch_id, c);
-  }
-  const withoutFace = ((noFace.data ?? []) as { face_embeddings: { count: number }[] }[]).filter(
-    (s) => !s.face_embeddings[0]?.count,
-  ).length;
-
-  const nowMin = nowIST().minutes;
-  const timeline: TimelineBatch[] = todays.map((b) => {
-    const s = statusByBatch.get(b.id);
-    const c = counts.get(b.id) ?? { present: 0, late: 0, absent: 0 };
-    const off = s && s.status !== "scheduled";
-    return {
-      id: b.id,
-      name: b.name,
-      start_time: b.start_time,
-      end_time: b.end_time,
-      ...c,
-      total: b.student_batches[0]?.count ?? 0,
-      state: off ? "off" : isOpenAt(b, nowMin) ? "live" : nowMin > toMinutes(b.end_time) ? "done" : "upcoming",
-      offLabel: off ? (s.status === "holiday" ? "Holiday" : "Cancelled") : undefined,
-    };
-  });
+  const todays = d.regularToday;
+  const allOff = todays.length > 0 && todays.every((b) => b.state === "off");
+  const empty = todays.length === 0 || allOff;
+  const holidayNote = allOff ? (todays.find((b) => b.note)?.note ?? null) : null;
+  const centreName = d.centres.find((c) => c.id === d.centre)?.name;
 
   return (
     <div className="space-y-6">
+      <AutoRefresh seconds={30} />
       {error === "admin-only" && <p className={ui.error}>Only admins can do that.</p>}
-      {faceReviews > 0 && (
-        <Link
-          href="/admin/faces"
-          className="flex items-center justify-between gap-3 rounded-2xl bg-blue-100 px-4 py-3 text-sm font-medium text-blue-900 dark:bg-blue-950 dark:text-blue-100"
-        >
-          <span>
-            <b>{faceReviews}</b> face registration{faceReviews === 1 ? "" : "s"} from students waiting for your review
-          </span>
-          <span className="font-semibold underline">Review →</span>
-        </Link>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <p className={ui.muted}>
+            {new Date(`${d.today}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}
+          </p>
+          <h1 className="font-display text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">
+            {greeting(d.nowMin)}, {staff.name.split(" ")[0]}
+          </h1>
+        </div>
+        {d.centres.length > 1 && (
+          <nav aria-label="Centre" className="ml-auto flex rounded-xl bg-white p-1 shadow-[0_0_0_1px_rgb(15_42_92/0.1)] dark:bg-zinc-900 dark:shadow-[0_0_0_1px_rgb(255_255_255/0.1)]">
+            {[{ id: "", name: "All centres" }, ...d.centres].map((c) => {
+              const on = (d.centre ?? "") === c.id;
+              return (
+                <Link
+                  key={c.id || "all"}
+                  href={c.id ? `/admin?centre=${c.id}` : "/admin"}
+                  aria-current={on ? "page" : undefined}
+                  className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
+                    on ? "bg-blue-900 text-white dark:bg-blue-600" : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  }`}
+                >
+                  {c.name}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+      </div>
+
+      {scope && scope.length === 0 && (
+        <p className="rounded-xl bg-amber-100 px-3.5 py-2.5 text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          No batches are assigned to you yet. Ask the admin to tick your name under Teachers on your batches.
+        </p>
       )}
+
+      {!empty && <NowBanner today={todays} dropIn={d.dropInToday} nowMin={d.nowMin} />}
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_1.15fr]">
+        <Attention items={attention} />
+        <div className="grid grid-cols-2 gap-4 self-start">
+          <Stat label={centreName ? `Students · ${centreName}` : isTeacher ? "My students" : "Active students"} value={d.studentCount} href="/admin/students" />
+          <Stat label={isTeacher ? "My batches" : "Active batches"} value={d.batchCount} href="/admin/batches" />
+          <Stat label="Classes today" value={todays.filter((b) => b.state !== "off").length} />
+          <Stat label="Checked in today" value={todays.reduce((n, b) => n + b.present + b.late, 0) + d.dropInToday.reduce((n, b) => n + b.present + b.late, 0)} />
+        </div>
+      </div>
+
       {pending.length > 0 && (
-        <section className={`${ui.card} space-y-3 shadow-[0_0_0_1.5px_rgb(250_141_3/0.6)]`}>
+        <section id="guests" className={`${ui.card} scroll-mt-4 space-y-3 shadow-[0_0_0_1.5px_rgb(250_141_3/0.6)]`}>
           <div>
             <h2 className={ui.h2}>Guest check-ins waiting for approval ({pending.length})</h2>
             <p className={`${ui.muted} mt-1`}>
@@ -131,77 +155,67 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </ul>
         </section>
       )}
-      {scope && scope.length === 0 && (
-        <p className="rounded-xl bg-amber-100 px-3.5 py-2.5 text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-          No batches are assigned to you yet. Ask the admin to tick your name under Teachers on your batches.
-        </p>
-      )}
-      <div>
-        <p className={ui.muted}>
-          {new Date(`${today}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}
-        </p>
-        <h1 className="font-display text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">Dashboard</h1>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-4">
-        <Stat label="Active students" value={students.count ?? 0} />
-        <Stat label="Active batches" value={batches.data?.length ?? 0} />
-        <Stat label="Batches today" value={todays.length} />
-        <Stat label="Students without a registered face" value={withoutFace} href="/admin/students" warn={withoutFace > 0} />
-      </div>
-      <section className={ui.card}>
-        <div className="mb-3 flex flex-wrap items-center gap-3">
-          <h2 className={ui.h2}>Today · {formatDate(today)}</h2>
-          <Link href="/admin/reports" className="ml-auto text-sm underline">Reports →</Link>
-        </div>
-        {todays.length === 0 ? (
-          <p className={ui.muted}>No batches scheduled today.</p>
-        ) : (
+      {isTopRole(staff.role) && d.centreSummaries.length > 1 && <CentreCompare centres={d.centreSummaries} />}
+
+      {empty ? (
+        <EmptyDay kind={allOff ? "holiday" : d.weekday === 0 ? "sunday" : "none"} note={holidayNote} />
+      ) : isTeacher ? (
+        <TeacherClasses batches={todays} />
+      ) : (
+        <section className={ui.card}>
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <h2 className={ui.h2}>Today · {formatDate(d.today)}</h2>
+            <Link href="/admin/reports" className="ml-auto text-sm underline">Reports →</Link>
+          </div>
           <div className="space-y-5">
-          <DayTimeline batches={timeline} nowMinutes={nowMin} />
-          <div className="overflow-x-auto">
-            <table className={ui.table}>
-              <thead>
-                <tr>
-                  <th className={ui.th}>Batch</th>
-                  <th className={ui.th}>Time</th>
-                  <th className={`${ui.th} text-right`}>Present</th>
-                  <th className={`${ui.th} text-right`}>Late</th>
-                  <th className={`${ui.th} text-right`}>Absent</th>
-                  <th className={`${ui.th} text-right`}>Not yet</th>
-                  <th className={ui.th}>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {todays.map((b) => {
-                  const s = statusByBatch.get(b.id);
-                  const status = s?.status ?? "scheduled";
-                  const c = counts.get(b.id) ?? { present: 0, late: 0, absent: 0 };
-                  const total = b.student_batches[0]?.count ?? 0;
-                  const notYet = Math.max(0, total - c.present - c.late - c.absent);
-                  return (
-                    <tr key={b.id}>
-                      <td className={ui.td}>
-                        <Link className="underline" href={`/admin/today?batch=${b.id}`}>{b.name}</Link>
-                      </td>
-                      <td className={ui.td}>{formatTime(b.start_time)} – {formatTime(b.end_time)}</td>
-                      <td className={`${ui.td} text-right font-semibold tabular-nums text-green-700 dark:text-green-400`}>{c.present}</td>
-                      <td className={`${ui.td} text-right font-semibold tabular-nums text-amber-600 dark:text-amber-400`}>{c.late}</td>
-                      <td className={`${ui.td} text-right font-semibold tabular-nums text-red-600 dark:text-red-400`}>{c.absent}</td>
-                      <td className={`${ui.td} text-right tabular-nums`}>{status === "scheduled" ? notYet : "—"}</td>
-                      <td className={ui.td}>
-                        {status === "scheduled" ? "Scheduled" : `${status === "holiday" ? "Holiday" : "Cancelled"}${s?.note ? ` – ${s.note}` : ""}`}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <DayTimeline batches={todays} nowMinutes={d.nowMin} />
+            <div className="overflow-x-auto">
+              <table className={ui.table}>
+                <thead>
+                  <tr>
+                    <th className={ui.th}>Batch</th>
+                    <th className={ui.th}>Time</th>
+                    <th className={`${ui.th} text-right`}>Present</th>
+                    <th className={`${ui.th} text-right`}>Late</th>
+                    <th className={`${ui.th} text-right`}>Absent</th>
+                    <th className={`${ui.th} text-right`}>Not yet</th>
+                    <th className={ui.th}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {todays.map((b) => {
+                    const notYet = Math.max(0, b.total - b.present - b.late - b.absent);
+                    return (
+                      <tr key={b.id}>
+                        <td className={ui.td}>
+                          <Link className="underline" href={`/admin/today?batch=${b.id}`}>{b.name}</Link>
+                        </td>
+                        <td className={ui.td}>{formatTime(b.start_time)} – {formatTime(b.end_time)}</td>
+                        <td className={`${ui.td} text-right font-semibold tabular-nums text-green-700 dark:text-green-400`}>{b.present}</td>
+                        <td className={`${ui.td} text-right font-semibold tabular-nums text-amber-600 dark:text-amber-400`}>{b.late}</td>
+                        <td className={`${ui.td} text-right font-semibold tabular-nums text-red-600 dark:text-red-400`}>{b.absent}</td>
+                        <td className={`${ui.td} text-right tabular-nums`}>{b.state === "off" ? "—" : notYet}</td>
+                        <td className={ui.td}>
+                          {b.state === "off" ? `${b.offLabel}${b.note ? ` – ${b.note}` : ""}` : "Scheduled"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-          </div>
-        )}
-      </section>
+        </section>
+      )}
+
+      <FollowUps students={d.followUps} />
+      <AttendanceGrid rows={d.grid} dates={d.dates} />
     </div>
   );
+}
+
+function greeting(min: number) {
+  return min < 12 * 60 ? "Good morning" : min < 17 * 60 ? "Good afternoon" : "Good evening";
 }
 
 function Stat({ label, value, href, warn }: { label: string; value: number; href?: string; warn?: boolean }) {

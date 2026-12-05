@@ -76,6 +76,8 @@ export function KioskQr() {
   }, []);
 
   useEffect(() => {
+    // /kiosk?batch=… (the dashboard's "Open kiosk QR") starts on that batch's code.
+    chosen.current = new URLSearchParams(window.location.search).get("batch");
     load();
     return () => clearTimeout(timer.current);
   }, [load]);

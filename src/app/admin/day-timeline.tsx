@@ -76,10 +76,19 @@ export function DayTimeline({ batches, nowMinutes }: { batches: TimelineBatch[];
                   <Link
                     href={`/admin/today?batch=${b.id}`}
                     title={`${b.name} · ${formatTime(b.start_time)}–${formatTime(b.end_time)} · ${detail}`}
-                    className={`flex h-full flex-col justify-center overflow-hidden rounded-lg px-2.5 text-xs leading-tight transition hover:-translate-y-0.5 ${box}`}
+                    className={`relative flex h-full flex-col justify-center overflow-hidden rounded-lg px-2.5 text-xs leading-tight transition hover:-translate-y-0.5 ${box}`}
                   >
                     <span className="truncate font-bold">{b.name}</span>
                     <span className="truncate">{detail}</span>
+                    {/* Fills up as students check in. */}
+                    {(b.state === "live" || b.state === "done") && b.total > 0 && (
+                      <span aria-hidden="true" className="absolute right-0 bottom-0 left-0 h-1 bg-black/10 dark:bg-white/10">
+                        <span
+                          className={`block h-full transition-[width] duration-700 ${b.state === "live" ? "bg-green-400" : "bg-current opacity-50"}`}
+                          style={{ width: `${Math.min(100, (attended / b.total) * 100)}%` }}
+                        />
+                      </span>
+                    )}
                   </Link>
                 </li>
               );
