@@ -381,3 +381,12 @@ Each needs an approved **Utility** template (YCloud → Templates), language Eng
 Messages are queued and sent by the 5-minute job (a single student's straight away); the Alerts page lists them with
 delivery ticks. Nothing is sent while WhatsApp is off. The PIN is removed from the stored message once sent.
 **Setup:** run [`supabase/migrations/0012_notifications.sql`](supabase/migrations/0012_notifications.sql) in Supabase first.
+
+## Drop-in batches (doubts / test)
+
+Tick **Drop-in batch** on a batch (migration `0013_drop_in_batches.sql`) for classes students attend only when they need to,
+such as "Kaushambi Doubts & Test" (8 AM–8 PM, every day, every student of the centre):
+
+- nobody is marked Late or Absent automatically, and no absent WhatsApp alert is sent;
+- when a regular class and the drop-in batch are both open, a phone check-in without a batch QR goes to the regular class;
+- visits count as additional classes in reports and are left out of the attendance %.

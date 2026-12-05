@@ -16,7 +16,7 @@ type Status = "present" | "late" | "absent";
 type Rec = {
   status: Status;
   checked_in_at: string | null;
-  batch_sessions: { session_date: string; batches: { name: string } };
+  batch_sessions: { session_date: string; batches: { name: string; drop_in: boolean } };
 };
 
 // When a student has two classes on one day, the register shows the worse of the two.
@@ -38,7 +38,7 @@ export default async function StudentHome() {
       .eq("batches.active", true),
     db
       .from("attendance")
-      .select("status, checked_in_at, batch_sessions!inner(session_date, batches(name))")
+      .select("status, checked_in_at, batch_sessions!inner(session_date, batches(name, drop_in))")
       .eq("student_id", student.id)
       .gte("batch_sessions.session_date", monthStart)
       .is("guest_status", null) // own classes only; guest visits are listed separately
@@ -88,8 +88,10 @@ export default async function StudentHome() {
   );
 
   const recs = (records ?? []) as unknown as Rec[];
-  const attended = recs.filter((r) => r.status !== "absent").length;
-  const pct = recs.length ? Math.round((attended / recs.length) * 100) : null;
+  // Drop-in (doubts / test) visits aren't part of the % (nobody is absent there); they count as additional classes.
+  const regular = recs.filter((r) => !r.batch_sessions.batches.drop_in);
+  const attended = regular.filter((r) => r.status !== "absent").length;
+  const pct = regular.length ? Math.round((attended / regular.length) * 100) : null;
   const todayRecs = new Map(
     recs.filter((r) => r.batch_sessions.session_date === date).map((r) => [r.batch_sessions.batches.name, r]),
   );

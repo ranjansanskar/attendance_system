@@ -11,6 +11,7 @@ export type BatchValues = {
   schedule: Schedule;
   late_after_min: number;
   absent_after_min: number;
+  drop_in?: boolean;
   centre_id?: string | null;
 };
 
@@ -154,6 +155,16 @@ export function BatchForm({
         Counted from that day&apos;s start time. Students checking in after the late cutoff are marked Late. When the absent
         cutoff passes, everyone not checked in is marked Absent and their parent gets a WhatsApp alert.
       </p>
+      <label className="flex items-start gap-3 rounded-xl bg-zinc-50 p-3 text-sm dark:bg-zinc-900">
+        <input type="checkbox" name="drop_in" defaultChecked={!!initial.drop_in} className="mt-1 size-4" />
+        <span>
+          <span className="font-semibold text-zinc-900 dark:text-zinc-100">Drop-in batch (doubts / test)</span>
+          <span className={`${ui.muted} block`}>
+            Students come only when they need to: nobody is marked Late or Absent, no absent alerts are sent, and visits
+            count as additional classes, not in the attendance %.
+          </span>
+        </span>
+      </label>
       <button className={ui.button} disabled={pending}>{pending ? "Saving…" : submitLabel}</button>
     </form>
   );

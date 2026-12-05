@@ -17,7 +17,7 @@ export type StudentRow = {
   absent: number;
   unmarked: number;
   pct: number | null; // (present + late) / held
-  extra: number; // approved guest visits to other batches (additional classes); not part of pct
+  extra: number; // additional classes: approved guest visits to other batches + drop-in (doubts / test) visits; not part of pct
 };
 
 export type Report = {
@@ -90,13 +90,16 @@ export async function buildReport(
   batchId?: string | null,
   allowed: string[] | null = null,
 ): Promise<Report> {
-  let bq = db.from("batches").select("id, name, schedule");
+  let bq = db.from("batches").select("id, name, schedule, drop_in");
   if (batchId) bq = bq.eq("id", batchId);
   if (allowed) bq = bq.in("id", allowed);
   const { data: batchRows } = await bq;
-  const batches = ((batchRows ?? []) as { id: string; name: string; schedule: Schedule }[])
+  const batches = ((batchRows ?? []) as { id: string; name: string; schedule: Schedule; drop_in: boolean }[])
     .sort((a, b) => firstStart(a.schedule).localeCompare(firstStart(b.schedule)))
     .map((b) => ({ id: b.id, name: b.name, timings: formatSchedule(b.schedule) }));
+  // Drop-in (doubts / test) batches: shown in their register, but a visit counts as an additional class, not in the %.
+  const dropIn = new Set(((batchRows ?? []) as { id: string; drop_in: boolean }[]).filter((b) => b.drop_in).map((b) => b.id));
+  const dropInVisits = new Map<string, number>();
   const batchIds = batches.map((b) => b.id);
 
   type Session = { id: string; batch_id: string; session_date: string };
@@ -199,6 +202,10 @@ export async function buildReport(
           }
           const ok = mark === "present" || mark === "late";
           if (ok) attended++;
+          if (dropIn.has(b.id)) {
+            if (ok) dropInVisits.set(st.id, (dropInVisits.get(st.id) ?? 0) + 1);
+            continue;
+          }
 
           const row =
             studentMap.get(st.id) ??
@@ -225,7 +232,7 @@ export async function buildReport(
             .set(st.id, { id: st.id, name: st.name, roll_no: st.roll_no, parent_phone: st.parent_phone, batches: [], held: 0, present: 0, late: 0, absent: 0, unmarked: 0, pct: null, extra: 0 })
             .get(st.id)!;
         if (!row.batches.includes(batchName.get(b.id)!)) row.batches.push(batchName.get(b.id)!);
-        return { id: st.id, name: st.name, roll_no: st.roll_no, cells, notes, pct: pct(attended, bSessions.length) };
+        return { id: st.id, name: st.name, roll_no: st.roll_no, cells, notes, pct: dropIn.has(b.id) ? null : pct(attended, bSessions.length) };
       });
     return { batch: b, dates, rows };
   });
@@ -247,7 +254,7 @@ export async function buildReport(
   }
 
   const students = [...studentMap.values()]
-    .map((s) => ({ ...s, pct: pct(s.present + s.late, s.held), extra: extraBy.get(s.id) ?? 0 }))
+    .map((s) => ({ ...s, pct: pct(s.present + s.late, s.held), extra: (extraBy.get(s.id) ?? 0) + (dropInVisits.get(s.id) ?? 0) }))
     .sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || a.name.localeCompare(b.name));
 
   const totals = students.reduce(

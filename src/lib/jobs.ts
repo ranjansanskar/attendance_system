@@ -36,7 +36,8 @@ export async function markAbsentees(db: SupabaseClient, now = new Date()) {
   const { data: batches } = await db
     .from("batches")
     .select("id, schedule, absent_after_min")
-    .eq("active", true);
+    .eq("active", true)
+    .eq("drop_in", false); // drop-in (doubts / test) batches: nobody is expected, so nobody is marked absent
 
   let marked = 0;
   for (const b of batches ?? []) {

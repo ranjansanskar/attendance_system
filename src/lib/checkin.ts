@@ -14,6 +14,8 @@ type Batch = {
   start_time: string;
   end_time: string;
   late_after_min: number;
+  /** Drop-in (doubts / test) batch: never late, never auto-absent, not in the attendance %. */
+  drop_in?: boolean;
 };
 
 /** Is a batch (with today's times) open for check-in at `minutes` past midnight? */
@@ -56,7 +58,7 @@ export async function findCurrentBatch(
   const { date, weekday, minutes } = nowIST(now);
   const { data } = await db
     .from("student_batches")
-    .select("batches!inner(id, name, schedule, late_after_min, active)")
+    .select("batches!inner(id, name, schedule, late_after_min, active, drop_in)")
     .eq("student_id", studentId)
     .eq("batches.active", true);
 
@@ -81,7 +83,7 @@ export async function findCurrentBatch(
     // Not one of the student's batches: a guest, if that batch's class is open now.
     const { data: host } = await db
       .from("batches")
-      .select("id, name, schedule, late_after_min, active")
+      .select("id, name, schedule, late_after_min, active, drop_in")
       .eq("id", batchId)
       .eq("active", true)
       .maybeSingle();
@@ -101,7 +103,12 @@ export async function findCurrentBatch(
 
   if (todays.length === 0) return { error: "You have no batch today." };
   if (open.length > 0) {
-    open.sort((a, b) => Math.abs(toMinutes(a.start_time) - minutes) - Math.abs(toMinutes(b.start_time) - minutes));
+    // A regular class beats a drop-in (doubts / test) batch that is open all day.
+    open.sort(
+      (a, b) =>
+        Number(!!a.drop_in) - Number(!!b.drop_in) ||
+        Math.abs(toMinutes(a.start_time) - minutes) - Math.abs(toMinutes(b.start_time) - minutes),
+    );
     return { batch: open[0], date, minutes, guest: null };
   }
 
@@ -162,7 +169,7 @@ export async function recordCheckin(
   }
 
   const status: "present" | "late" =
-    minutes > toMinutes(batch.start_time) + batch.late_after_min ? "late" : "present";
+    !batch.drop_in && minutes > toMinutes(batch.start_time) + batch.late_after_min ? "late" : "present";
   const checkedInAt = now.toISOString();
   const row = {
     status,

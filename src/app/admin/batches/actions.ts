@@ -25,6 +25,7 @@ const BatchSchema = z
     schedule: z.array(RuleSchema).min(1, "Add at least one timing").max(7),
     late_after_min: z.coerce.number().int().min(0).max(120),
     absent_after_min: z.coerce.number().int().min(1).max(180),
+    drop_in: z.boolean(),
     // Only sent once centres are set up (migration 0010).
     centre_id: z.string().uuid("Choose the centre").optional(),
   })
@@ -49,6 +50,7 @@ function parseBatch(formData: FormData) {
     schedule,
     late_after_min: formData.get("late_after_min"),
     absent_after_min: formData.get("absent_after_min"),
+    drop_in: formData.get("drop_in") === "on",
     centre_id: formData.has("centre_id") ? String(formData.get("centre_id") ?? "") : undefined,
   });
   if (parsed.success) {
