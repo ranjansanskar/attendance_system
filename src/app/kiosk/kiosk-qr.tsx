@@ -143,7 +143,7 @@ export function KioskQr() {
                 {hhmm(open[0].start_time)} – {hhmm(open[0].end_time)}
               </p>
             </div>
-            <Counter checkedIn={open[0].checkedIn} total={open[0].total} guests={open[0].guests} big />
+            <Progress checkedIn={open[0].checkedIn} total={open[0].total} />
           </div>
         )}
 
@@ -174,15 +174,7 @@ export function KioskQr() {
                             {hhmm(b.start_time)} – {hhmm(b.end_time)}
                           </span>
                         </span>
-                        <span className="shrink-0 text-right">
-                          <span className="font-display block text-xl font-extrabold tabular-nums">
-                            {b.checkedIn}/{b.total}
-                          </span>
-                          <span className={`block text-xs font-semibold ${on ? "text-blue-950/80" : "text-blue-200"}`}>
-                            {on ? "QR showing" : "checked in"}
-                            {b.guests > 0 && ` · +${b.guests} guest${b.guests > 1 ? "s" : ""}`}
-                          </span>
-                        </span>
+                        {on && <span className="shrink-0 text-xs font-semibold text-blue-950/80">QR showing</span>}
                       </span>
                       <span className={`mt-2.5 block h-1.5 overflow-hidden rounded-full ${on ? "bg-blue-950/20" : "bg-white/15"}`}>
                         <span
@@ -309,21 +301,22 @@ export function KioskQr() {
   );
 }
 
-function Counter({ checkedIn, total, guests = 0, big = false }: { checkedIn: number; total: number; guests?: number; big?: boolean }) {
+/** Just a bar: how far check-in has got, without showing numbers on the kiosk screen. */
+function Progress({ checkedIn, total }: { checkedIn: number; total: number }) {
   const pct = total ? Math.min(100, (checkedIn / total) * 100) : 0;
   return (
     <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-5">
-      <p className="flex items-baseline gap-2.5">
-        <span className={`font-display leading-none font-extrabold tabular-nums ${big ? "text-6xl" : "text-3xl"}`}>{checkedIn}</span>
-        <span className="text-xl text-blue-100">of {total} checked in</span>
-      </p>
-      <span className="mt-4 block h-2.5 overflow-hidden rounded-full bg-white/15">
-        <span className="block h-full rounded-full bg-green-400" style={{ width: `${pct}%` }} />
+      <p className="text-sm font-semibold text-blue-100">Check-in progress</p>
+      <span
+        className="mt-3 block h-3 overflow-hidden rounded-full bg-white/15"
+        role="progressbar"
+        aria-label="Check-in progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(pct)}
+      >
+        <span className="block h-full rounded-full bg-green-400 transition-[width] duration-700" style={{ width: `${pct}%` }} />
       </span>
-      <p className="mt-2.5 text-sm text-blue-100">
-        {Math.max(0, total - checkedIn)} not in yet
-        {guests > 0 && ` · +${guests} guest${guests > 1 ? "s" : ""}`}
-      </p>
     </div>
   );
 }

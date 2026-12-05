@@ -390,3 +390,5 @@ such as "Kaushambi Doubts & Test" (8 AM–8 PM, every day, every student of the 
 - nobody is marked Late or Absent automatically, and no absent WhatsApp alert is sent;
 - when a regular class and the drop-in batch are both open, a phone check-in without a batch QR goes to the regular class;
 - visits count as additional classes in reports and are left out of the attendance %.
+- students join their centre's drop-in batches automatically when they are added to any regular batch of that centre
+  (migration `0014_auto_drop_in.sql`); taking them out is still done by hand on the batch page.
