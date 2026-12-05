@@ -4,6 +4,8 @@ import { ui } from "@/components/ui";
 import { ImportForm } from "./import-form";
 import { BulkPinPanel, SendLoginToAllPanel } from "./pin-panels";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { listCentres } from "@/lib/centre";
+import { StudentFilters } from "./student-filters";
 
 type Row = {
   id: string;
@@ -19,12 +21,22 @@ type Row = {
 export default async function StudentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; batch?: string; inactive?: string }>;
+  searchParams: Promise<{ q?: string; batch?: string; centre?: string; inactive?: string }>;
 }) {
-  const { q = "", batch = "", inactive } = await searchParams;
+  const { q = "", batch = "", centre = "", inactive } = await searchParams;
   const { supabase, staff } = await requireStaff();
 
-  const { data: batches } = await supabase.from("batches").select("id, name").order("name");
+  // centre_id exists from migration 0010; without it, no centre filter.
+  const [{ data: batchRows, error: batchErr }, centres] = await Promise.all([
+    supabase.from("batches").select("id, name, centre_id").order("name"),
+    listCentres(supabase),
+  ]);
+  const { data: plainBatches } = batchErr ? await supabase.from("batches").select("id, name").order("name") : { data: null };
+  const batches = (batchErr ? (plainBatches ?? []).map((b) => ({ ...b, centre_id: null })) : (batchRows ?? [])) as {
+    id: string;
+    name: string;
+    centre_id: string | null;
+  }[];
 
   let query = supabase
     .from("students")
@@ -34,9 +46,14 @@ export default async function StudentsPage({
   if (!inactive) query = query.eq("active", true);
   const term = q.replace(/[,()%*]/g, " ").trim();
   if (term) query = query.or(`name.ilike.%${term}%,roll_no.ilike.%${term}%`);
-  if (batch) {
-    const { data: ids } = await supabase.from("student_batches").select("student_id").eq("batch_id", batch);
-    query = query.in("id", (ids ?? []).map((r) => r.student_id));
+  // Batch wins over centre (the batch picker only offers the chosen centre's batches anyway).
+  const centreBatchIds = centre && !batch ? batches.filter((b) => b.centre_id === centre).map((b) => b.id) : null;
+  if (batch || centreBatchIds) {
+    const { data: ids } = await supabase
+      .from("student_batches")
+      .select("student_id")
+      .in("batch_id", batch ? [batch] : centreBatchIds!.length ? centreBatchIds! : ["00000000-0000-0000-0000-000000000000"]);
+    query = query.in("id", [...new Set((ids ?? []).map((r) => r.student_id))]);
   }
   const { data, error } = await query;
   const students = ((data ?? []) as unknown as Row[]).sort((a, b) =>
@@ -58,25 +75,15 @@ export default async function StudentsPage({
         )}
       </div>
 
-      <form className="flex flex-wrap items-end gap-3">
-        <div className="min-w-48 flex-1">
-          <label className={ui.label}>Search</label>
-          <input className={ui.input} name="q" defaultValue={q} placeholder="Name or roll number" />
-        </div>
-        <div>
-          <label className={ui.label}>Batch</label>
-          <select className={ui.input} name="batch" defaultValue={batch}>
-            <option value="">All batches</option>
-            {(batches ?? []).map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </select>
-        </div>
-        <label className="flex items-center gap-1.5 pb-2 text-sm text-zinc-700 dark:text-zinc-300">
-          <input type="checkbox" name="inactive" value="1" defaultChecked={!!inactive} /> Show inactive
-        </label>
-        <button className={ui.buttonSecondary}>Filter</button>
-      </form>
+      <StudentFilters
+        key={`${q}|${batch}|${centre}|${inactive ?? ""}`}
+        batches={batches}
+        centres={centres}
+        q={q}
+        batch={batch}
+        centre={centre}
+        inactive={!!inactive}
+      />
 
       <section className={ui.card}>
         {error && <p className={ui.error}>{error.message}</p>}
