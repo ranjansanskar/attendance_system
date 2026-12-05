@@ -1,7 +1,6 @@
-import { formatDate } from "@/lib/time";
 import Link from "next/link";
 import { allowedBatchIds, requireStaff } from "@/lib/auth";
-import { formatClockIST, formatTime, nowIST, toMinutes, todayIST, weekdayOf } from "@/lib/time";
+import { formatClockIST, formatDate, formatTime, nowIST, toMinutes, todayIST, weekdayOf } from "@/lib/time";
 import { isOpenAt } from "@/lib/checkin";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
 import { ui } from "@/components/ui";
@@ -151,7 +150,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </div>
       <section className={ui.card}>
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          <h2 className={ui.h2}>Today · {today}</h2>
+          <h2 className={ui.h2}>Today · {formatDate(today)}</h2>
           <Link href="/admin/reports" className="ml-auto text-sm underline">Reports →</Link>
         </div>
         {todays.length === 0 ? (
