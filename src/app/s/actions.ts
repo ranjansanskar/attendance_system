@@ -1,5 +1,6 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hashPin, randomKey, sha256, verifyPin } from "@/lib/crypto";
@@ -11,10 +12,21 @@ import type { ActionState } from "@/components/ui";
 
 const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
+/** How many phones one student may be logged in on at the same time. */
+const MAX_STUDENT_PHONES = 3;
+
+/** "Android phone · Chrome", for the office's list of a student's phones. */
+async function deviceName() {
+  const ua = (await headers()).get("user-agent") ?? "";
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android phone" : /Windows/.test(ua) ? "Windows computer" : /Mac OS/.test(ua) ? "Mac" : "Phone";
+  const browser = /EdgA?\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "";
+  return browser ? `${os} · ${browser}` : os;
+}
 
 /**
- * Roll number + PIN sign-in. The first successful sign-in registers this phone; after that the
- * account works only on this phone until the office resets it. A phone can belong to one student only.
+ * Roll number + PIN sign-in. Each sign-in on a new phone registers it, up to MAX_STUDENT_PHONES per student;
+ * after that the office has to remove one first. A phone can belong to one student only (so a friend can't check
+ * in for someone from their own phone).
  */
 export async function studentSignIn(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const rollNo = String(formData.get("roll_no") ?? "").trim();
@@ -60,25 +72,26 @@ export async function studentSignIn(_prev: ActionState, formData: FormData): Pro
   const existingKey = await getDeviceKey();
   const existingHash = existingKey ? sha256(existingKey) : null;
 
-  const { data: active } = await db
+  const { data: phones } = await db
     .from("devices")
     .select("id, device_key_hash")
     .eq("kind", "student")
     .eq("student_id", student.id)
-    .is("revoked_at", null)
-    .maybeSingle();
+    .is("revoked_at", null);
 
-  if (active) {
-    if (active.device_key_hash !== existingHash) {
-      return {
-        error: "Your account is registered on a different phone. If you changed phones, ask the office to reset it.",
-      };
-    }
-    await setStudentSession(student.id, active.id);
+  // This phone is already one of theirs.
+  const known = (phones ?? []).find((d) => existingHash && d.device_key_hash === existingHash);
+  if (known) {
+    await setStudentSession(student.id, known.id);
     redirect("/s");
   }
+  if ((phones ?? []).length >= MAX_STUDENT_PHONES) {
+    return {
+      error: `Your account is already used on ${MAX_STUDENT_PHONES} phones. Ask the office to remove an old phone, then log in again.`,
+    };
+  }
 
-  // No phone registered yet. Refuse if this phone already belongs to another student.
+  // A new phone for this student. Refuse if this phone already belongs to another student.
   if (existingHash) {
     const { data: other } = await db
       .from("devices")
@@ -95,7 +108,7 @@ export async function studentSignIn(_prev: ActionState, formData: FormData): Pro
   const key = randomKey();
   const { data: device, error } = await db
     .from("devices")
-    .insert({ kind: "student", student_id: student.id, device_key_hash: sha256(key) })
+    .insert({ kind: "student", student_id: student.id, device_key_hash: sha256(key), name: await deviceName() })
     .select("id")
     .single();
   if (error || !device) return { error: "Could not register this phone. Try again." };

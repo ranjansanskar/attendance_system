@@ -5,7 +5,7 @@ import { isAdminRole, requireStaff } from "@/lib/auth";
 import { formatClockIST } from "@/lib/time";
 import { ui } from "@/components/ui";
 import { StudentForm, type StudentValues } from "../student-form";
-import { resetStudentPhone, setStudentActive, updateStudent } from "../actions";
+import { removeStudentDevice, resetStudentPhone, setStudentActive, updateStudent } from "../actions";
 import { PinPanel, SendLoginPanel } from "../pin-panels";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -29,7 +29,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const { supabase, staff } = await requireStaff();
 
-  const [{ data: student }, { data: batches }, { data: device }, { data: records }, { count: faceCount }] = await Promise.all([
+  const [{ data: student }, { data: batches }, { data: devices }, { data: records }, { count: faceCount }] = await Promise.all([
     supabase
       .from("students")
       .select(
@@ -40,11 +40,11 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
     supabase.from("batches").select("id, name, active").order("name"),
     supabase
       .from("devices")
-      .select("registered_at")
+      .select("id, name, registered_at")
       .eq("student_id", id)
       .eq("kind", "student")
       .is("revoked_at", null)
-      .maybeSingle(),
+      .order("registered_at"),
     supabase
       .from("attendance")
       .select(
@@ -125,15 +125,28 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
             </div>
           </div>
           <div className="space-y-2">
-            <h2 className={ui.h2}>Phone</h2>
-            <p className={ui.muted}>
-              {device
-                ? `Registered on ${formatDate(device.registered_at)}. Only this phone can check in.`
-                : "No phone registered. The first phone the student logs in on becomes theirs."}
-            </p>
-            {device && (
+            <h2 className={ui.h2}>Phones ({(devices ?? []).length} of 3)</h2>
+            {(devices ?? []).length === 0 ? (
+              <p className={ui.muted}>No phone yet. Each phone the student logs in on is added here, up to 3.</p>
+            ) : (
+              <ul className="divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
+                {(devices ?? []).map((d) => (
+                  <li key={d.id} className="flex items-center justify-between gap-3 py-2">
+                    <span>
+                      <span className="font-medium text-zinc-900 dark:text-zinc-100">{d.name ?? "Phone"}</span>
+                      <span className={`${ui.muted} block text-xs`}>since {formatDate(d.registered_at)}</span>
+                    </span>
+                    <form action={removeStudentDevice.bind(null, id, d.id)}>
+                      <button className="text-sm font-semibold text-red-600 underline">Remove</button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className={ui.muted}>Remove a lost or old phone so the student can log in on a new one. A phone can belong to one student only.</p>
+            {(devices ?? []).length > 1 && (
               <form action={resetStudentPhone.bind(null, id)}>
-                <button className={ui.buttonDanger}>Reset phone (student changed phones)</button>
+                <button className={ui.buttonDanger}>Remove all phones</button>
               </form>
             )}
           </div>

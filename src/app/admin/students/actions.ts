@@ -214,7 +214,20 @@ export async function sendLoginDetailsToAll(_prev: ActionState): Promise<ActionS
   };
 }
 
-/** Unlinks the student's phone so they can log in on a new one. Logs them out everywhere. */
+/** Removes one of the student's phones (lost or old phone). Logs them out on that phone only. */
+export async function removeStudentDevice(id: string, deviceId: string) {
+  const { supabase } = await requireAdmin();
+  await supabase
+    .from("devices")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("id", deviceId)
+    .eq("student_id", id)
+    .eq("kind", "student")
+    .is("revoked_at", null);
+  revalidatePath(`/admin/students/${id}`);
+}
+
+/** Unlinks all of the student's phones. Logs them out everywhere. */
 export async function resetStudentPhone(id: string) {
   const { supabase } = await requireAdmin();
   await supabase

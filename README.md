@@ -122,9 +122,9 @@ teachers can mark attendance.
 
 - **Kiosk (`/kiosk`):** log in as staff on the entrance laptop, open *Open kiosk ↗*, press *Full screen*.
   The QR changes every 15 s; a scanned code works for at most 30 s. A side panel shows who just checked in.
-- **Student app (`/s`):** a student logs in with **roll number + 6-digit PIN**. The first phone they log in on becomes
-  their phone; the account will not work on any other phone, and one phone cannot be used by two students.
-  If a student changes phones: Admin → student → *Reset phone*.
+- **Student app (`/s`):** a student logs in with **roll number + 6-digit PIN**. Each phone they log in on is added to
+  their account, up to 3 (the office can remove old ones on the student's page); one phone cannot be used by two students.
+  If a student gets a new phone and all 3 are used: Admin → student → *Remove* next to the old phone.
 - **PINs:** Admin → Students → *Generate PINs for students without one* → *Print slips*. Or one at a time on a
   student's page (*Generate PIN / Reset PIN*). 5 wrong PINs lock the account for 15 minutes.
 - **Check-in:** *Scan QR to check in* → camera scans the kiosk QR → phone sends its GPS location → the server checks

@@ -33,7 +33,7 @@ function InstallHint() {
         <b>iPhone (Safari):</b> Share button → <i>Add to Home Screen</i>. Then open it from the home screen and log
         in there.
       </p>
-      <p>Your account works on one phone only. Log in on your own phone.</p>
+      <p>Use your own phone. Your account works on up to 3 phones; ask the office to remove an old one.</p>
     </div>
   );
 }
