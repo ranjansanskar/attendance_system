@@ -5,6 +5,8 @@ import { isAdminRole, requireStaff } from "@/lib/auth";
 import { formatClockIST } from "@/lib/time";
 import { ui } from "@/components/ui";
 import { StudentForm, type StudentValues } from "../student-form";
+import { DangerDelete } from "@/components/danger-delete";
+import { deleteStudent } from "../../delete-actions";
 import { removeStudentDevice, resetStudentPhone, setStudentActive, updateStudent } from "../actions";
 import { PinPanel, SendLoginPanel } from "../pin-panels";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -29,6 +31,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const { supabase, staff } = await requireStaff();
 
+  const { count: attendanceCount } = await supabase.from("attendance").select("id", { count: "exact", head: true }).eq("student_id", id);
   const [{ data: student }, { data: batches }, { data: devices }, { data: records }, { count: faceCount }] = await Promise.all([
     supabase
       .from("students")
@@ -98,11 +101,29 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
       {isAdmin ? (
         <section className={ui.card}>
           <StudentForm action={updateStudent.bind(null, id)} batches={batchOptions} initial={initial} submitLabel="Save changes" />
-          <form action={setStudentActive.bind(null, id, !student.active)} className="mt-4">
-            <button className={student.active ? ui.buttonDanger : ui.buttonSecondary}>
-              {student.active ? "Mark as left (deactivate)" : "Reactivate student"}
-            </button>
-          </form>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <form action={setStudentActive.bind(null, id, !student.active)}>
+              <button className={student.active ? ui.buttonDanger : ui.buttonSecondary}>
+                {student.active ? "Mark as left (deactivate)" : "Reactivate student"}
+              </button>
+            </form>
+            <DangerDelete
+              label="Delete student…"
+              title={`Delete ${student.name}?`}
+              lose={[
+                "The student and their login (PIN and phones)",
+                `${attendanceCount ?? 0} attendance record${attendanceCount === 1 ? "" : "s"}, so past reports will no longer include them`,
+                `Membership of ${student.student_batches.length} batch${student.student_batches.length === 1 ? "" : "es"}`,
+                "Face photos, check-in selfies, alerts and WhatsApp history",
+              ]}
+              keep={["Batches and other students", "Tip: “Mark as left” hides a student but keeps their history in reports"]}
+              confirmWord={student.roll_no}
+              confirmHint="Roll number"
+              action={deleteStudent.bind(null, id)}
+              redirectTo="/admin/students"
+              buttonClassName="text-sm font-semibold text-red-600 underline underline-offset-2 hover:text-red-700 dark:text-red-400"
+            />
+          </div>
         </section>
       ) : (
         <section className={`${ui.card} space-y-1 text-sm`}>

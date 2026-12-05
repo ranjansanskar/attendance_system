@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { ui } from "@/components/ui";
 import { SearchSelect, type SelectOption } from "@/components/search-select";
+import { DangerDelete } from "@/components/danger-delete";
+import { deleteStudents } from "../delete-actions";
 import { addStudentsToBatch, moveStudentsToBatch, removeStudentsFromBatch, setStudentsActive, type BulkResult } from "./bulk-actions";
 
 export type StudentListRow = {
@@ -20,7 +22,7 @@ export type StudentListRow = {
 
 export type BatchOption = { id: string; name: string; centre: string | null };
 
-type Op = "add" | "remove" | "move" | "deactivate" | "activate";
+type Op = "add" | "remove" | "move" | "deactivate" | "activate" | "delete";
 
 /**
  * The student list. Admins can tick students (or "select all" = everyone the filters show) and then add them to a
@@ -158,6 +160,7 @@ export function StudentTable({
                 { value: "move", label: "Move between batches" },
                 { value: "deactivate", label: "Mark inactive (left)" },
                 { value: "activate", label: "Mark active again" },
+                { value: "delete", label: "Delete permanently…" },
               ]}
               listClassName="bottom-full mb-1"
             />
@@ -179,14 +182,31 @@ export function StudentTable({
               listClassName="bottom-full mb-1"
             />
           )}
-          <button
-            type="button"
-            disabled={!ready || pending}
-            onClick={run}
-            className="min-h-10 rounded-xl bg-amber-500 px-4 text-sm font-bold text-blue-950 transition hover:bg-amber-400 disabled:opacity-50"
-          >
-            {pending ? "Working…" : "Apply"}
-          </button>
+          {op === "delete" ? (
+            <DangerDelete
+              label={`Delete ${selected.size}…`}
+              title={`Delete ${selected.size} student${selected.size === 1 ? "" : "s"}?`}
+              lose={[
+                "The students, their logins (PINs and phones) and batch memberships",
+                "All their attendance records, so past reports will no longer include them",
+                "Their face photos, check-in selfies, alerts and WhatsApp history",
+              ]}
+              keep={["Tip: “Mark inactive (left)” hides students but keeps their history in reports"]}
+              confirmWord="DELETE"
+              action={(typed) => deleteStudents([...selected], typed)}
+              onDone={() => setSelected(new Set())}
+              buttonClassName="min-h-10 rounded-xl bg-red-600 px-4 text-sm font-bold text-white transition hover:bg-red-500"
+            />
+          ) : (
+            <button
+              type="button"
+              disabled={!ready || pending}
+              onClick={run}
+              className="min-h-10 rounded-xl bg-amber-500 px-4 text-sm font-bold text-blue-950 transition hover:bg-amber-400 disabled:opacity-50"
+            >
+              {pending ? "Working…" : "Apply"}
+            </button>
+          )}
           <button type="button" onClick={() => setSelected(new Set())} className="ml-auto min-h-10 px-2 text-sm font-semibold text-blue-100 underline">
             Clear selection
           </button>

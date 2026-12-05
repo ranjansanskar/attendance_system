@@ -8,6 +8,8 @@ import { BatchForm, type BatchValues } from "../batch-form";
 import { SessionForm } from "../session-form";
 import { mergeBatch, setBatchActive, setBatchTeachers, setSessionStatus, updateBatch } from "../actions";
 import { MergeForm } from "../merge-form";
+import { DangerDelete } from "@/components/danger-delete";
+import { deleteBatch } from "../../delete-actions";
 import { formatSchedule, type Schedule } from "@/lib/schedule";
 import { listCentres } from "@/lib/centre";
 import { BatchMembers, type Candidate } from "./batch-members";
@@ -49,6 +51,11 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     supabase.from("batch_teachers").select("staff_id, staff(name)").eq("batch_id", id),
   ]);
   if (!batch) notFound();
+  const { data: sessionIds } = await supabase.from("batch_sessions").select("id").eq("batch_id", id);
+  const heldCount = (sessionIds ?? []).length;
+  const { count: batchAttendance } = heldCount
+    ? await supabase.from("attendance").select("id", { count: "exact", head: true }).in("session_id", (sessionIds ?? []).map((x) => x.id))
+    : { count: 0 };
   // Everyone who could be added (admins only): active students with their current batches, for the search box.
   const { data: candidateRows } = isAdminRole(staff.role)
     ? await supabase.from("students").select("id, name, roll_no, student_batches(batches(name))").eq("active", true).order("name")
@@ -130,11 +137,28 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         <section className={ui.card}>
           <h2 className={`${ui.h2} mb-4`}>Details</h2>
           <BatchForm action={updateBatch.bind(null, id)} initial={batch as BatchValues} submitLabel="Save changes" centres={centres} />
-          <form action={setBatchActive.bind(null, id, !batch.active)} className="mt-4">
-            <button className={batch.active ? ui.buttonDanger : ui.buttonSecondary}>
-              {batch.active ? "Deactivate batch" : "Reactivate batch"}
-            </button>
-          </form>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <form action={setBatchActive.bind(null, id, !batch.active)}>
+              <button className={batch.active ? ui.buttonDanger : ui.buttonSecondary}>
+                {batch.active ? "Deactivate batch" : "Reactivate batch"}
+              </button>
+            </form>
+            <DangerDelete
+              label="Delete batch…"
+              title={`Delete ${batch.name}?`}
+              lose={[
+                "The batch, its timings and teacher assignments",
+                `${heldCount ?? 0} class${heldCount === 1 ? "" : "es"} and their ${batchAttendance ?? 0} attendance record${batchAttendance === 1 ? "" : "s"}, so past reports will no longer include them`,
+                `Membership of its ${students.length} student${students.length === 1 ? "" : "s"}`,
+              ]}
+              keep={["The students themselves and their other batches", "Tip: “Deactivate batch” hides it but keeps its history in reports"]}
+              confirmWord={batch.name}
+              confirmHint="Batch name"
+              action={deleteBatch.bind(null, id)}
+              redirectTo="/admin/batches"
+              buttonClassName="text-sm font-semibold text-red-600 underline underline-offset-2 hover:text-red-700 dark:text-red-400"
+            />
+          </div>
         </section>
       )}
 
