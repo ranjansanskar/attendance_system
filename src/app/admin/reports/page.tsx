@@ -92,30 +92,6 @@ export default async function ReportsPage({
       </div>
 
       <section className={ui.card}>
-        <h2 className={`${ui.h2} mb-1`}>Daily attendance</h2>
-        <p className={`${ui.muted} mb-3`}>
-          {shortDate(from)} – {shortDate(to)} · each bar is one day&apos;s attendance across the selected batches
-        </p>
-        <TrendChart days={report.days} min={minPct} />
-      </section>
-
-      <section className={ui.card}>
-        <h2 className={`${ui.h2} mb-3`}>
-          Below {minPct}% <span className={ui.muted}>({low.length})</span>
-        </h2>
-        {low.length === 0 ? (
-          <p className={ui.muted}>Nobody is below {minPct}% in this period.</p>
-        ) : (
-          <StudentTable rows={low} min={minPct} />
-        )}
-      </section>
-
-      <section className={ui.card}>
-        <h2 className={`${ui.h2} mb-3`}>All students ({report.students.length})</h2>
-        <StudentTable rows={report.students} min={minPct} />
-      </section>
-
-      <section className={ui.card}>
         <details open={report.reasons.length > 0 && report.reasons.length <= 15}>
           <summary className="cursor-pointer">
             <h2 className={`${ui.h2} inline`}>
@@ -132,6 +108,17 @@ export default async function ReportsPage({
             <ReasonsTable reasons={report.reasons} from={from} to={to} />
           )}
         </details>
+      </section>
+
+      <section className={ui.card}>
+        <h2 className={`${ui.h2} mb-3`}>
+          Below {minPct}% <span className={ui.muted}>({low.length})</span>
+        </h2>
+        {low.length === 0 ? (
+          <p className={ui.muted}>Nobody is below {minPct}% in this period.</p>
+        ) : (
+          <StudentTable rows={low} min={minPct} />
+        )}
       </section>
 
       <section className={ui.card}>
@@ -162,6 +149,19 @@ export default async function ReportsPage({
           A class counts as held once anyone is marked for it. “Not marked” means a student has no record for a held class
           (e.g. before automatic absent marking was switched on) and counts as absent in the percentage.
         </p>
+      </section>
+
+      <section className={ui.card}>
+        <h2 className={`${ui.h2} mb-3`}>All students ({report.students.length})</h2>
+        <StudentTable rows={report.students} min={minPct} />
+      </section>
+
+      <section className={ui.card}>
+        <h2 className={`${ui.h2} mb-1`}>Daily attendance</h2>
+        <p className={`${ui.muted} mb-3`}>
+          {shortDate(from)} – {shortDate(to)} · each bar is one day&apos;s attendance across the selected batches
+        </p>
+        <TrendChart days={report.days} min={minPct} />
       </section>
     </div>
   );
