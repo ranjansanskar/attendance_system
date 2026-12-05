@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { isAdminRole, requireStaff } from "@/lib/auth";
 import { todayIST } from "@/lib/time";
 import { firstStart, formatSchedule, type Schedule } from "@/lib/schedule";
 import { ui } from "@/components/ui";
 import { BatchForm } from "./batch-form";
+import { BatchTable, type BatchListRow } from "./batch-table";
 import { listCentres } from "@/lib/centre";
 import { SessionForm } from "./session-form";
 import { createBatch, setSessionStatus } from "./actions";
@@ -47,6 +47,16 @@ export default async function BatchesPage() {
     (a, b) => Number(b.active) - Number(a.active) || firstStart(a.schedule).localeCompare(firstStart(b.schedule)),
   );
   const isAdmin = isAdminRole(staff.role);
+  const rows: BatchListRow[] = batches.map((b) => ({
+    id: b.id,
+    name: b.name,
+    subject: b.subject,
+    centre: centreOf.get(b.id) ?? null,
+    timings: formatSchedule(b.schedule),
+    teachers: b.batch_teachers.map((t) => t.staff?.name).filter((n): n is string => !!n),
+    students: b.student_batches[0]?.count ?? 0,
+    active: b.active,
+  }));
 
   return (
     <div className="space-y-6">
@@ -56,43 +66,7 @@ export default async function BatchesPage() {
         {batches.length === 0 ? (
           <p className={ui.muted}>No batches yet. Create the first one below.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className={ui.table}>
-              <thead>
-                <tr>
-                  <th className={ui.th}>Name</th>
-                  {showCentre && <th className={ui.th}>Centre</th>}
-                  <th className={ui.th}>Timings</th>
-                  <th className={ui.th}>Teachers</th>
-                  <th className={ui.th}>Students</th>
-                  <th className={ui.th}>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {batches.map((b) => (
-                  <tr key={b.id} className={b.active ? "" : "opacity-50"}>
-                    <td className={ui.td}>
-                      <Link className="font-medium underline" href={`/admin/batches/${b.id}`}>{b.name}</Link>
-                      {b.subject && <span className={`${ui.muted} ml-2`}>{b.subject}</span>}
-                    </td>
-                    {showCentre && <td className={ui.td}>{centreOf.get(b.id) ?? "—"}</td>}
-                    <td className={ui.td}>{formatSchedule(b.schedule)}</td>
-                    <td className={ui.td}>
-                      {b.batch_teachers.length ? (
-                        b.batch_teachers.map((t) => t.staff?.name).filter(Boolean).join(", ")
-                      ) : isAdmin ? (
-                        <span className="font-semibold text-amber-700 dark:text-amber-300">None yet</span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className={ui.td}>{b.student_batches[0]?.count ?? 0}</td>
-                    <td className={ui.td}>{b.active ? "Active" : "Inactive"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <BatchTable rows={rows} showCentre={showCentre} isAdmin={isAdmin} />
         )}
       </section>
 
