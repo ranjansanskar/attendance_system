@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { isAdminRole, requireStaff } from "@/lib/auth";
+import { isAdminRole, isTopRole, requireStaff } from "@/lib/auth";
 import { ui } from "@/components/ui";
 import { StudentTable, type BatchOption } from "./student-table";
 import { BulkPinPanel, SendLoginToAllPanel } from "./pin-panels";
@@ -110,6 +110,7 @@ export default async function StudentsPage({
           }))}
           batches={batchOptions}
           canEdit={isAdmin}
+          canDelete={isTopRole(staff.role)}
           currentBatch={batch}
         />
       </section>

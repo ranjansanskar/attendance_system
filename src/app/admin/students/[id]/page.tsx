@@ -1,7 +1,7 @@
 import { formatDate } from "@/lib/time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { isAdminRole, requireStaff } from "@/lib/auth";
+import { isAdminRole, isTopRole, requireStaff } from "@/lib/auth";
 import { formatClockIST } from "@/lib/time";
 import { ui } from "@/components/ui";
 import { StudentForm, type StudentValues } from "../student-form";
@@ -107,6 +107,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
                 {student.active ? "Mark as left (deactivate)" : "Reactivate student"}
               </button>
             </form>
+            {isTopRole(staff.role) && (
             <DangerDelete
               label="Delete student…"
               title={`Delete ${student.name}?`}
@@ -123,6 +124,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
               redirectTo="/admin/students"
               buttonClassName="text-sm font-semibold text-red-600 underline underline-offset-2 hover:text-red-700 dark:text-red-400"
             />
+            )}
           </div>
         </section>
       ) : (

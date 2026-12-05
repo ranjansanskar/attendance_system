@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { requireAdmin } from "@/lib/auth";
+import { requireTop } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { rollKey } from "@/lib/roll";
 
 /*
- * Permanent deletes (admins only). Everything linked goes with the record (database cascades): a student's
+ * Permanent deletes (boss and director only). Everything linked goes with the record (database cascades): a student's
  * batches, attendance, alerts, phones, face data and messages; a batch's classes, their attendance, teachers and
  * guests. Photo files in storage (check-in selfies, face photos) are removed here first.
  * Marking a student inactive is the gentle alternative: it keeps old reports.
@@ -49,7 +49,7 @@ function refresh() {
 
 /** One student, from their page. `typed` must be their roll number (dots, spaces and capitals don't matter). */
 export async function deleteStudent(id: string, typed: string): Promise<DeleteResult> {
-  await requireAdmin();
+  await requireTop();
   if (!z.string().uuid().safeParse(id).success) return { error: "Unknown student." };
   const db = createAdminClient();
   const { data: st } = await db.from("students").select("id, name, roll_no").eq("id", id).maybeSingle();
@@ -66,7 +66,7 @@ export async function deleteStudent(id: string, typed: string): Promise<DeleteRe
 
 /** Several students, from the Students page. `typed` must be "DELETE". */
 export async function deleteStudents(ids: string[], typed: string): Promise<DeleteResult> {
-  await requireAdmin();
+  await requireTop();
   const p = z.array(z.string().uuid()).min(1).max(2000).safeParse(ids);
   if (!p.success) return { error: "Select the students to delete." };
   if (typed.trim().toUpperCase() !== "DELETE") return { error: "Type DELETE to confirm." };
@@ -86,7 +86,7 @@ export async function deleteStudents(ids: string[], typed: string): Promise<Dele
 
 /** A batch, from its page. `typed` must be the batch name. Students stay; only their membership goes. */
 export async function deleteBatch(id: string, typed: string): Promise<DeleteResult> {
-  await requireAdmin();
+  await requireTop();
   if (!z.string().uuid().safeParse(id).success) return { error: "Unknown batch." };
   const db = createAdminClient();
   const { data: b } = await db.from("batches").select("id, name").eq("id", id).maybeSingle();

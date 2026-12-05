@@ -70,6 +70,7 @@ export default async function ReportsPage({
   const sessionStart = Number(today.slice(5, 7)) >= 4 ? `${today.slice(0, 4)}-04-01` : `${Number(today.slice(0, 4)) - 1}-04-01`; // Indian academic year
   const presets = [
     { label: "Today", f: today, t: today },
+    { label: "Yesterday", f: day(1), t: day(1) },
     { label: "This week", f: weekStart, t: today },
     { label: "This month", f: monthStart, t: today },
     { label: "Last month", f: lastMonthStart, t: lastMonthEnd },

@@ -1,7 +1,7 @@
 import { formatDate } from "@/lib/time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { isAdminRole, type PanelRole, requireStaff, ROLE_LABEL } from "@/lib/auth";
+import { isAdminRole, isTopRole, type PanelRole, requireStaff, ROLE_LABEL } from "@/lib/auth";
 import { formatClockIST, todayIST } from "@/lib/time";
 import { ui } from "@/components/ui";
 import { BatchForm, type BatchValues } from "../batch-form";
@@ -143,6 +143,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
                 {batch.active ? "Deactivate batch" : "Reactivate batch"}
               </button>
             </form>
+            {isTopRole(staff.role) && (
             <DangerDelete
               label="Delete batch…"
               title={`Delete ${batch.name}?`}
@@ -158,6 +159,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
               redirectTo="/admin/batches"
               buttonClassName="text-sm font-semibold text-red-600 underline underline-offset-2 hover:text-red-700 dark:text-red-400"
             />
+            )}
           </div>
         </section>
       )}

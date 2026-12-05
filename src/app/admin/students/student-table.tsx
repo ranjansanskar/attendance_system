@@ -32,8 +32,11 @@ export function StudentTable({
   rows,
   batches,
   canEdit,
+  canDelete = false,
   currentBatch,
 }: {
+  /** Boss and director: may delete students permanently. */
+  canDelete?: boolean;
   rows: StudentListRow[];
   batches: BatchOption[];
   canEdit: boolean;
@@ -160,7 +163,7 @@ export function StudentTable({
                 { value: "move", label: "Move between batches" },
                 { value: "deactivate", label: "Mark inactive (left)" },
                 { value: "activate", label: "Mark active again" },
-                { value: "delete", label: "Delete permanently…" },
+                ...(canDelete ? [{ value: "delete", label: "Delete permanently…" }] : []),
               ]}
               listClassName="bottom-full mb-1"
             />
