@@ -4,16 +4,16 @@ import { isAdminRole, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildReport, parseRange, type Report } from "@/lib/reports";
 import { todayIST } from "@/lib/time";
-import { formatPhone } from "@/lib/phone";
 import { ui } from "@/components/ui";
 import { ReasonsTable } from "./reasons-table";
 import { reportFilters } from "@/lib/report-scope";
 import { periodLabel, previousPeriod, studentCards, summarySentence } from "@/lib/report-insights";
 import { whatsappBlocked } from "@/lib/notifications";
 import { Logo } from "@/components/logo";
-import { ReportCards, OpenCard } from "./report-card";
+import { ReportCards } from "./report-card";
 import { Bands } from "./bands";
 import { Summary } from "./summary";
+import { StudentFinder, StudentTable } from "./student-search";
 import { PrintButton } from "./print-button";
 import { SendReport } from "./send-report";
 
@@ -176,6 +176,8 @@ export default async function ReportsPage({
 
       <Summary text={summary} />
 
+      <StudentFinder students={report.students.map((x) => ({ id: x.id, name: x.name, roll_no: x.roll_no, pct: x.pct, batches: x.batches, parent_phone: x.parent_phone }))} min={minPct} />
+
       <div className="grid gap-4 sm:grid-cols-4">
         <Tile label="Overall attendance" value={fmtPct(report.totals.pct)} warn={report.totals.pct !== null && report.totals.pct < minPct} />
         <Tile label="Present" value={String(report.totals.present)} />
@@ -247,7 +249,7 @@ export default async function ReportsPage({
 
       <section className={ui.card}>
         <h2 className={`${ui.h2} mb-3`}>All students ({report.students.length})</h2>
-        <StudentTable rows={report.students} min={minPct} />
+        <StudentTable rows={report.students} min={minPct} searchable />
       </section>
 
       <section className={ui.card}>
@@ -273,56 +275,6 @@ function Tile({ label, value, sub, warn }: { label: string; value: string; sub?:
   );
 }
 
-function StudentTable({ rows, min }: { rows: Report["students"]; min: number }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className={ui.table}>
-        <thead>
-          <tr>
-            <th className={ui.th}>Student</th>
-            <th className={ui.th}>Parent phone</th>
-            <th className={ui.th}>Batches</th>
-            <th className={`${ui.th} text-right`}>Classes</th>
-            <th className={`${ui.th} text-right`}>Present</th>
-            <th className={`${ui.th} text-right`}>Late</th>
-            <th className={`${ui.th} text-right`}>Absent</th>
-            <th className={`${ui.th} text-right`}>Attendance</th>
-            <th className={`${ui.th} text-right`} title="Approved guest visits to other batches. Not part of the attendance %.">
-              Additional
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((s) => (
-            <tr key={s.id}>
-              <td className={ui.td}>
-                <OpenCard id={s.id} name={s.name} />
-                <span className={`${ui.muted} ml-2`}>#{s.roll_no}</span>
-              </td>
-              <td className={`${ui.td} whitespace-nowrap tabular-nums`}>
-                <a href={`tel:${s.parent_phone}`} className="underline decoration-zinc-300 underline-offset-2">
-                  {formatPhone(s.parent_phone)}
-                </a>
-              </td>
-              <td className={`${ui.td} text-xs`}>{s.batches.join(", ")}</td>
-              <td className={`${ui.td} text-right tabular-nums`}>{s.held}</td>
-              <td className={`${ui.td} text-right tabular-nums`}>{s.present}</td>
-              <td className={`${ui.td} text-right tabular-nums`}>{s.late}</td>
-              <td className={`${ui.td} text-right tabular-nums`}>
-                {s.absent + s.unmarked}
-                {s.unmarked > 0 && <span className={`${ui.muted} text-xs`}> ({s.unmarked} n/m)</span>}
-              </td>
-              <td className={`${ui.td} text-right font-medium tabular-nums ${s.pct !== null && s.pct < min ? "text-red-600" : ""}`}>
-                {fmtPct(s.pct)}
-              </td>
-              <td className={`${ui.td} text-right tabular-nums`}>{s.extra || "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 /** One bar per day with classes; the dashed line is the "flag below" level. */
 function TrendChart({ days, min }: { days: Report["days"]; min: number }) {

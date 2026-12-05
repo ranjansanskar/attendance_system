@@ -49,6 +49,11 @@ export function ReportCards({
   );
 }
 
+/** Opens a student's report card from anywhere inside <ReportCards>. */
+export function useReportCard() {
+  return useContext(CardContext);
+}
+
 /** A student's name that opens their report card. */
 export function OpenCard({ id, name }: { id: string; name: string }) {
   const { open } = useContext(CardContext);
