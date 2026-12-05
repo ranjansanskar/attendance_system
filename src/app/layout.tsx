@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { RegisterServiceWorker } from "@/components/register-sw";
+import { FloatingThemeToggle, themeScript } from "@/components/theme-toggle";
 import "./globals.css";
 
 // Fonts are bundled in src/app/fonts (Latin only, SIL Open Font License), so the build never downloads anything.
@@ -34,9 +35,14 @@ export const viewport: Viewport = { themeColor: "#0f2a5c" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    // suppressHydrationWarning: the theme script sets class/style on <html> before React loads.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className={`${inter.variable} ${jakarta.variable} ${caveat.variable} font-sans antialiased`}>
         {children}
+        <FloatingThemeToggle />
         <RegisterServiceWorker />
       </body>
     </html>

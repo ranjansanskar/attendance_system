@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Dark mode follows the .dark class on <html> (set from the toggle, or the device setting; see theme-toggle.tsx). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
  * Ranjan Tutorials brand.
  * The colours come from the logo (blue open book, red "R") and the website's saffron accent (#FA8D03).
@@ -93,11 +96,9 @@
   --foreground: #0f2a5c;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a1834;
-    --foreground: #eef2fb;
-  }
+:root.dark {
+  --background: #0a1834;
+  --foreground: #eef2fb;
 }
 
 body {
@@ -121,13 +122,11 @@ body {
       repeating-linear-gradient(180deg, transparent 0 35px, rgb(30 75 168 / 0.1) 35px 36px);
   }
 }
-@media (prefers-color-scheme: dark) {
-  .bg-notebook {
-    background-color: #0a1834;
-    background-image:
-      linear-gradient(90deg, transparent 31px, rgb(226 97 106 / 0.25) 31px, rgb(226 97 106 / 0.25) 33px, transparent 33px),
-      repeating-linear-gradient(180deg, transparent 0 31px, rgb(255 255 255 / 0.05) 31px 32px);
-  }
+.dark .bg-notebook {
+  background-color: #0a1834;
+  background-image:
+    linear-gradient(90deg, transparent 31px, rgb(226 97 106 / 0.25) 31px, rgb(226 97 106 / 0.25) 33px, transparent 33px),
+    repeating-linear-gradient(180deg, transparent 0 31px, rgb(255 255 255 / 0.05) 31px 32px);
 }
 
 /* Deep navy squared paper. Kiosk screens, so the QR stands out in a bright room. */
@@ -150,11 +149,9 @@ body {
   background-color: #fff8ec;
   background-image: radial-gradient(circle at 50% 38%, rgb(250 141 3 / 0.4) 0%, rgb(250 141 3 / 0.12) 32%, rgb(250 141 3 / 0) 60%);
 }
-@media (prefers-color-scheme: dark) {
-  .bg-sunrise {
-    background-color: #0a1834;
-    background-image: radial-gradient(circle at 50% 38%, rgb(250 141 3 / 0.3) 0%, rgb(250 141 3 / 0.08) 32%, rgb(250 141 3 / 0) 60%);
-  }
+.dark .bg-sunrise {
+  background-color: #0a1834;
+  background-image: radial-gradient(circle at 50% 38%, rgb(250 141 3 / 0.3) 0%, rgb(250 141 3 / 0.08) 32%, rgb(250 141 3 / 0) 60%);
 }
 
 /* "PRESENT" rubber stamp on the check-in success screen. */

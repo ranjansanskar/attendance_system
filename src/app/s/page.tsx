@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { requireStudent } from "@/lib/student-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatClockIST, formatTime, nowIST } from "@/lib/time";
@@ -119,6 +120,7 @@ export default async function StudentHome() {
       <header className="flex items-center justify-between gap-3">
         <Logo width={128} />
         <div className="flex items-center">
+          <ThemeToggle className="flex size-11 items-center justify-center rounded-full text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800" />
           <Link href="/s/pin" className="flex min-h-11 items-center px-2 text-sm font-medium text-zinc-600 underline dark:text-zinc-400">
             Change PIN
           </Link>
