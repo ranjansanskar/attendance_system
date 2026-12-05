@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { isAdminRole, requireStaff } from "@/lib/auth";
 import { ui } from "@/components/ui";
-import { ImportForm } from "./import-form";
+import { StudentTable, type BatchOption } from "./student-table";
 import { BulkPinPanel, SendLoginToAllPanel } from "./pin-panels";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { listCentres } from "@/lib/centre";
@@ -60,6 +60,8 @@ export default async function StudentsPage({
     a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }),
   );
   const isAdmin = isAdminRole(staff.role);
+  const centreName = new Map((centres ?? []).map((c) => [c.id, c.name]));
+  const batchOptions: BatchOption[] = batches.map((b) => ({ id: b.id, name: b.name, centre: b.centre_id ? (centreName.get(b.centre_id) ?? null) : null }));
   // Students not yet sent their login details on WhatsApp (0 before migration 0012 is run).
   const { count: loginCount, error: loginErr } = isAdmin
     ? await createAdminClient().from("students").select("id", { count: "exact", head: true }).eq("active", true).is("login_sent_at", null)
@@ -71,9 +73,15 @@ export default async function StudentsPage({
       <div className="flex flex-wrap items-center gap-3">
         <h1 className={ui.h1}>Students</h1>
         {isAdmin && (
-          <Link href="/admin/students/new" className={`${ui.button} ml-auto`}>+ Add student</Link>
+          <div className="ml-auto flex gap-2">
+            <Link href="/admin/students/import" className={ui.buttonSecondary}>Import from Excel</Link>
+            <Link href="/admin/students/new" className={ui.button}>+ Add student</Link>
+          </div>
         )}
       </div>
+      {isAdmin && (
+        <p className={ui.muted}>Tick students to add them to a batch, move them between batches, or mark them inactive.</p>
+      )}
 
       <StudentFilters
         key={`${q}|${batch}|${centre}|${inactive ?? ""}`}
@@ -88,40 +96,22 @@ export default async function StudentsPage({
       <section className={ui.card}>
         {error && <p className={ui.error}>{error.message}</p>}
         <p className={`${ui.muted} mb-2`}>{students.length} student{students.length === 1 ? "" : "s"}</p>
-        <div className="overflow-x-auto">
-          <table className={ui.table}>
-            <thead>
-              <tr>
-                <th className={ui.th}>Roll no</th>
-                <th className={ui.th}>Name</th>
-                <th className={ui.th}>Batches</th>
-                <th className={ui.th}>Parent WhatsApp</th>
-                <th className={ui.th}>Check-in</th>
-                <th className={ui.th}>Face</th>
-              </tr>
-            </thead>
-            <tbody>
-              {students.map((s) => (
-                <tr key={s.id} className={s.active ? "" : "opacity-50"}>
-                  <td className={ui.td}>{s.roll_no}</td>
-                  <td className={ui.td}>
-                    <Link className="font-medium underline" href={`/admin/students/${s.id}`}>{s.name}</Link>
-                  </td>
-                  <td className={ui.td}>{s.student_batches.map((sb) => sb.batches.name).join(", ") || "—"}</td>
-                  <td className={ui.td}>{s.parent_phone}</td>
-                  <td className={ui.td}>{s.checkin_method === "kiosk" ? "Kiosk" : "Phone"}</td>
-                  <td className={ui.td}>
-                    {s.face_embeddings[0]?.count ? (
-                      `${s.face_embeddings[0].count} photos`
-                    ) : (
-                      <span className="text-amber-600">Not registered</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StudentTable
+          key={`${q}|${batch}|${centre}|${inactive ?? ""}`}
+          rows={students.map((st) => ({
+            id: st.id,
+            roll_no: st.roll_no,
+            name: st.name,
+            parent_phone: st.parent_phone,
+            checkin_method: st.checkin_method,
+            active: st.active,
+            batches: st.student_batches.map((sb) => sb.batches.name),
+            faces: st.face_embeddings[0]?.count ?? 0,
+          }))}
+          batches={batchOptions}
+          canEdit={isAdmin}
+          currentBatch={batch}
+        />
       </section>
 
       {isAdmin && (
@@ -136,9 +126,14 @@ export default async function StudentsPage({
       )}
 
       {isAdmin && (
-        <section className={ui.card}>
-          <h2 className={`${ui.h2} mb-3`}>Bulk import from CSV / Excel</h2>
-          <ImportForm />
+        <section className={`${ui.card} flex flex-wrap items-center gap-4`}>
+          <div className="min-w-60 flex-1">
+            <h2 className={ui.h2}>Bulk import from Excel</h2>
+            <p className={`${ui.muted} mt-1`}>
+              Upload an Excel or CSV file, check every row before anything is saved, fix mistakes, then import.
+            </p>
+          </div>
+          <Link href="/admin/students/import" className={ui.button}>Import students →</Link>
         </section>
       )}
     </div>

@@ -10,6 +10,7 @@ import { mergeBatch, setBatchActive, setBatchTeachers, setSessionStatus, updateB
 import { MergeForm } from "../merge-form";
 import { formatSchedule, type Schedule } from "@/lib/schedule";
 import { listCentres } from "@/lib/centre";
+import { BatchMembers, type Candidate } from "./batch-members";
 
 export default async function BatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -48,6 +49,16 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     supabase.from("batch_teachers").select("staff_id, staff(name)").eq("batch_id", id),
   ]);
   if (!batch) notFound();
+  // Everyone who could be added (admins only): active students with their current batches, for the search box.
+  const { data: candidateRows } = isAdminRole(staff.role)
+    ? await supabase.from("students").select("id, name, roll_no, student_batches(batches(name))").eq("active", true).order("name")
+    : { data: [] };
+  const candidates: Candidate[] = ((candidateRows ?? []) as unknown as { id: string; name: string; roll_no: string; student_batches: { batches: { name: string } | null }[] }[]).map((c) => ({
+    id: c.id,
+    name: c.name,
+    roll_no: c.roll_no,
+    batches: c.student_batches.map((b) => b.batches?.name).filter(Boolean).join(", "),
+  }));
   const todayByStudent = new Map(
     ((todayRows ?? []) as { student_id: string; status: string; checked_in_at: string | null; method: string }[]).map((r) => [
       r.student_id,
@@ -155,47 +166,16 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         </section>
       )}
 
-      <section className={ui.card}>
-        <h2 className={`${ui.h2} mb-3`}>Students ({students.length})</h2>
-        {students.length === 0 ? (
-          <p className={ui.muted}>No students in this batch. Assign batches from a student&apos;s page or the CSV import.</p>
-        ) : (
-          <table className={ui.table}>
-            <thead>
-              <tr>
-                <th className={ui.th}>Roll no</th>
-                <th className={ui.th}>Name</th>
-                <th className={ui.th}>Check-in</th>
-                <th className={ui.th}>Today</th>
-              </tr>
-            </thead>
-            <tbody>
-              {students.map((s) => (
-                <tr key={s.id} className={s.active ? "" : "opacity-50"}>
-                  <td className={ui.td}>{s.roll_no}</td>
-                  <td className={ui.td}>
-                    <Link className="underline" href={`/admin/students/${s.id}`}>{s.name}</Link>
-                  </td>
-                  <td className={ui.td}>{s.checkin_method === "kiosk" ? "Kiosk" : "Phone"}</td>
-                  <td className={ui.td}>
-                    {(() => {
-                      const r = todayByStudent.get(s.id);
-                      if (!r) return <span className="text-zinc-400">—</span>;
-                      const color = r.status === "absent" ? "text-red-600" : r.status === "late" ? "text-amber-600" : "text-green-700";
-                      return (
-                        <span className={color}>
-                          {r.status}
-                          {r.checked_in_at ? ` · ${formatClockIST(r.checked_in_at)}` : ""}
-                        </span>
-                      );
-                    })()}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+      <BatchMembers
+        batchId={id}
+        canEdit={isAdminRole(staff.role)}
+        members={students.map((s) => {
+          const r = todayByStudent.get(s.id);
+          return { ...s, today: r ? { status: r.status, time: r.checked_in_at ? formatClockIST(r.checked_in_at) : null } : null };
+        })}
+        candidates={candidates}
+        otherBatches={(otherBatches ?? []).map((b) => ({ id: b.id, name: b.name }))}
+      />
     </div>
   );
 }

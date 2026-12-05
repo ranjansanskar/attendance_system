@@ -91,8 +91,12 @@ Open http://localhost:3000 → **Staff login**.
 - **Holidays / cancellations** — for one batch or all batches on a date; no attendance or alerts that day.
 - **Students** — add/edit, parent WhatsApp number (any Indian format, stored as +91…), batches,
   check-in method (phone or kiosk), deactivate when a student leaves.
-- **CSV import** — bulk add/update from Excel. Columns: `roll_no,name,parent_phone,parent_name,student_phone,batches,checkin_method`
-  (batches separated by `;`, names must match exactly).
+- **Import from Excel** (Students → Import from Excel) — upload .xlsx or .csv, see every row checked before anything is
+  saved (new / update / problem), fix problems in place (e.g. "Did you mean XII Accounts B1 (I)?"), then import.
+  The downloadable template has batch dropdowns of the real batch names. Column names are flexible (Roll no / Enrollment no,
+  Parent phone / Father no…). Existing roll numbers are updated: only filled-in cells change, batches are only added.
+- **Batches in bulk** — Students page: tick students (or select all the filters show) → add to a batch, remove from one,
+  move between batches, mark inactive. Batch page: search & add, paste roll numbers, copy another batch, remove.
 - **Settings** — institute name, GPS location + allowed radius (used from Phase 2), staff list.
 - **PWA** — manifest, icons, service worker; installs to the home screen once deployed on HTTPS.
 
