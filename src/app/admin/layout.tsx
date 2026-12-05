@@ -25,7 +25,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const { staff } = await requireStaff();
   return (
     <div className="flex min-h-dvh flex-col bg-zinc-50 lg:flex-row dark:bg-zinc-950">
-      <aside className="bg-bookpattern flex flex-col gap-4 px-4 py-4 text-white lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:shrink-0 lg:gap-7 lg:overflow-y-auto lg:px-4 lg:py-7">
+      <aside className="bg-bookpattern flex print:hidden flex-col gap-4 px-4 py-4 text-white lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:shrink-0 lg:gap-7 lg:overflow-y-auto lg:px-4 lg:py-7">
         <div className="flex items-center justify-between gap-3 lg:flex-col lg:items-stretch">
           <Logo width={150} className="lg:self-start" />
           <p className="text-xs font-semibold tracking-widest text-blue-200 uppercase lg:px-1">Attendance</p>
@@ -54,7 +54,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </form>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 px-4 py-6 lg:px-8 lg:py-8">
+      <main className="min-w-0 flex-1 px-4 py-6 lg:px-8 lg:py-8 print:p-0">
         <div className="mx-auto max-w-6xl">{children}</div>
       </main>
     </div>

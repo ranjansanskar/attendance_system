@@ -25,6 +25,8 @@ export function whatsappConfig() {
     loginTemplate: process.env.WHATSAPP_TEMPLATE_LOGIN || "student_welcome",
     /** Class cancelled: {{1}} student, {{2}} batch, {{3}} date, {{4}} reason, {{5}} contact phone. */
     cancelledTemplate: process.env.WHATSAPP_TEMPLATE_CANCELLED || "class_cancelled",
+    /** Attendance report: {{1}} student, {{2}} period, {{3}} attended, {{4}} held, {{5}} percentage. */
+    reportTemplate: process.env.WHATSAPP_TEMPLATE_REPORT || "attendance_report",
     language: process.env.WHATSAPP_TEMPLATE_LANG || (provider === "ycloud" ? "en_US" : "en"),
     apiVersion: process.env.WHATSAPP_API_VERSION || "v23.0",
   };

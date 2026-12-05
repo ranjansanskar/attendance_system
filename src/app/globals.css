@@ -183,3 +183,14 @@ body {
     width: 100%;
   }
 }
+
+/* ---------- Printing (Reports → Print) ---------- */
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  body { background: #fff !important; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* Cards print as plain boxes that don't split across pages. */
+  .rounded-2xl { box-shadow: none !important; border: 1px solid #d4d4d8; break-inside: avoid; }
+  tr, li { break-inside: avoid; }
+  a { text-decoration: none !important; }
+  .overflow-x-auto { overflow: visible !important; }
+}

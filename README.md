@@ -396,3 +396,16 @@ such as "Kaushambi Doubts & Test" (8 AM–8 PM, every day, every student of the 
 - visits count as additional classes in reports and are left out of the attendance %.
 - students join their centre's drop-in batches automatically when they are added to any regular batch of that centre
   (migration `0014_auto_drop_in.sql`); taking them out is still done by hand on the batch page.
+
+## Reports page
+
+- Quick periods (Today, This week, This month, Last month, Last 30 days, This session from 1 April) and centre tabs.
+- A summary sentence (with Copy) comparing the period with the same number of days before.
+- Students by attendance: one bar split 90%+ / 75–89% / 60–74% / below 60%; tap a band to list its students.
+- Reasons grouped into kinds (Sick, School / exam, Travel, Family / function, Online class, Traffic / late, Other).
+- Click any student's name for their report card: % per batch, calendar, reasons, Call / WhatsApp the parent, and a
+  one-page PDF for the parent (`/api/reports/student`).
+- Print: a clean A4 layout with the logo (sidebar, buttons and filters hidden, always light).
+- Send this report to parents (admins): one WhatsApp per student using the approved template `attendance_report`
+  (migration `0015_attendance_report.sql`; template name can be changed with `WHATSAPP_TEMPLATE_REPORT`):
+  "Dear parent, here is {{1}}'s attendance at Ranjan Tutorials for {{2}}: {{3}} of {{4}} classes attended ({{5}})."

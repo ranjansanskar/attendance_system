@@ -7,6 +7,7 @@ import { sendTemplate, whatsappConfig } from "@/lib/whatsapp";
  * WhatsApp notifications besides absent alerts (table `notifications`, migration 0012):
  *   login_details    → template student_welcome:  {{1}} institute, {{2}} student, {{3}} app link, {{4}} roll no, {{5}} PIN
  *   class_cancelled  → template class_cancelled:  {{1}} student, {{2}} batch, {{3}} date, {{4}} reason, {{5}} contact
+ *   attendance_report → template attendance_report: {{1}} student, {{2}} period, {{3}} attended, {{4}} held, {{5}} %
  * Queued here, sent by the 5-minute job (and straight away for a single student).
  */
 
@@ -37,7 +38,7 @@ export async function appOrigin(): Promise<string> {
   return host ? `${proto}://${host}` : (process.env.NEXT_PUBLIC_APP_URL ?? "");
 }
 
-type Row = { kind: "login_details" | "class_cancelled"; student_id: string; to_phone: string; params: string[]; dedupe_key: string; created_by: string | null };
+type Row = { kind: "login_details" | "class_cancelled" | "attendance_report"; student_id: string; to_phone: string; params: string[]; dedupe_key: string; created_by: string | null };
 
 async function insert(db: SupabaseClient, rows: Row[]): Promise<number> {
   if (rows.length === 0) return 0;
@@ -133,6 +134,31 @@ export async function queueClassCancelled(
   return insert(db, rows);
 }
 
+/**
+ * Queues one attendance report per student (to the parent's number). Sending the same period again is ignored.
+ * Returns how many were queued (0 for ones already sent).
+ */
+export async function queueAttendanceReports(
+  db: SupabaseClient,
+  students: { id: string; name: string; parent_phone: string; attended: number; held: number; pct: number }[],
+  period: { from: string; to: string; label: string },
+  createdBy: string | null,
+): Promise<number> {
+  const rows: Row[] = students
+    .filter((s) => s.held > 0)
+    .map((s) => ({
+      kind: "attendance_report",
+      student_id: s.id,
+      to_phone: s.parent_phone,
+      params: [s.name, period.label, String(s.attended), String(s.held), `${s.pct}%`],
+      dedupe_key: `report:${s.id}:${period.from}:${period.to}`,
+      created_by: createdBy,
+    }));
+  let queued = 0;
+  for (let i = 0; i < rows.length; i += 500) queued += await insert(db, rows.slice(i, i + 500));
+  return queued;
+}
+
 const hidePin = (kind: string, params: string[]) =>
   kind === "login_details" ? params.map((v, i) => (i === PIN_INDEX ? PIN_PLACEHOLDER : v)) : params;
 
@@ -178,7 +204,7 @@ export async function sendNotifications(db: SupabaseClient, now = new Date(), li
       .select("id");
     if (!claimed?.length) continue;
 
-    const template = n.kind === "login_details" ? cfg.loginTemplate : cfg.cancelledTemplate;
+    const template = n.kind === "login_details" ? cfg.loginTemplate : n.kind === "attendance_report" ? cfg.reportTemplate : cfg.cancelledTemplate;
     const res = await sendTemplate(n.to_phone, template, n.params as string[]);
     if (res.ok) {
       await db

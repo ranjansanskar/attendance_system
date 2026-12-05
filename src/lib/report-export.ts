@@ -230,3 +230,106 @@ export function reportToPdf(r: Report, meta: ExportMeta): Buffer {
 
   return Buffer.from(doc.output("arraybuffer"));
 }
+
+/** One-page report for a parent: one student, one period. `logo` is the institute logo (JPEG), if available. */
+export function studentReportPdf(
+  c: import("@/lib/report-insights").StudentCard,
+  meta: { institute: string; period: string; contact: string | null; logo: Uint8Array | null },
+): Buffer {
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const ascii = (t: string) => t.replace(/[–—]/g, "-").replace(/·/g, "|").replace(/[^\x20-\x7E]/g, "");
+  const W = doc.internal.pageSize.getWidth();
+  let y = 40;
+  if (meta.logo) {
+    doc.addImage(meta.logo, "JPEG", 40, y, 243 * 0.75, 76 * 0.75);
+    y += 76 * 0.75 + 18;
+  } else {
+    doc.setFontSize(16);
+    doc.text(ascii(meta.institute), 40, y + 16);
+    y += 34;
+  }
+  doc.setDrawColor(15, 42, 92);
+  doc.setLineWidth(1.5);
+  doc.line(40, y, W - 40, y);
+  y += 26;
+  doc.setFontSize(18);
+  doc.setTextColor(15, 42, 92);
+  doc.text("Attendance report", 40, y);
+  doc.setFontSize(11);
+  doc.setTextColor(90);
+  doc.text(ascii(meta.period), W - 40, y, { align: "right" });
+  y += 26;
+  doc.setTextColor(0);
+  doc.setFontSize(13);
+  doc.text(ascii(c.name), 40, y);
+  doc.setFontSize(10);
+  doc.setTextColor(90);
+  doc.text(ascii(`Roll no ${c.roll_no}   |   ${c.batches.map((b) => b.name).join(", ")}`), 40, y + 16, { maxWidth: W - 80 });
+  y += 44;
+
+  // Big percentage and the counts.
+  const low = c.pct !== null && c.pct < 75;
+  doc.setFontSize(40);
+  doc.setTextColor(low ? 200 : 14, low ? 32 : 122, low ? 43 : 85);
+  doc.text(c.pct === null ? "-" : `${c.pct}%`, 40, y + 30);
+  doc.setFontSize(11);
+  doc.setTextColor(0);
+  const facts = [
+    ["Classes held", String(c.held)],
+    ["Attended", String(c.present + c.late)],
+    ["Late", String(c.late)],
+    ["Absent", String(c.absent)],
+    ...(c.extra ? [["Additional classes", String(c.extra)]] : []),
+  ];
+  facts.forEach(([k, v], i) => {
+    const x = 200 + (i % 3) * 120;
+    const yy = y + Math.floor(i / 3) * 30;
+    doc.setTextColor(110);
+    doc.setFontSize(9);
+    doc.text(k, x, yy + 8);
+    doc.setTextColor(0);
+    doc.setFontSize(14);
+    doc.text(v, x, yy + 24);
+  });
+  y += 70;
+
+  autoTable(doc, {
+    startY: y,
+    head: [["Batch", "Classes", "Attendance"]],
+    body: c.batches.map((b) => [ascii(b.name), b.held, b.pct === null ? "drop-in" : `${b.pct}%`]),
+    styles: { fontSize: 10, cellPadding: 5 },
+    headStyles: { fillColor: [15, 42, 92] },
+    columnStyles: { 1: { halign: "right" }, 2: { halign: "right", fontStyle: "bold" } },
+  });
+  const marks = c.marks; // "Not marked" rows too: they count as absent in the %
+  autoTable(doc, {
+    startY: (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 16,
+    head: [["Date", "Batch", "Status", "Reason"]],
+    body: marks.map((m) => [
+      `${m.date.slice(8)}/${m.date.slice(5, 7)}/${m.date.slice(0, 4)}`,
+      ascii(m.batch),
+      m.mark === "present" ? "Present" : m.mark === "late" ? "Late" : m.mark === "absent" ? "Absent" : "Not marked",
+      ascii(m.note ?? ""),
+    ]),
+    styles: { fontSize: 9, cellPadding: 4 },
+    headStyles: { fillColor: [30, 75, 168] },
+    didParseCell: (d) => {
+      if (d.section !== "body" || d.column.index !== 2) return;
+      const m = marks[d.row.index].mark;
+      d.cell.styles.textColor = m === "absent" ? [200, 32, 43] : m === "late" ? [180, 100, 0] : m === "unmarked" ? [120, 120, 120] : [14, 122, 85];
+      d.cell.styles.fontStyle = "bold";
+    },
+  });
+  const pages = doc.getNumberOfPages();
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p);
+    doc.setFontSize(8);
+    doc.setTextColor(130);
+    doc.text(
+      ascii(`${meta.institute}${meta.contact ? `  |  ${meta.contact}` : ""}  |  Attendance % = (present + late) / classes held`),
+      40,
+      doc.internal.pageSize.getHeight() - 24,
+    );
+  }
+  return Buffer.from(doc.output("arraybuffer"));
+}

@@ -53,7 +53,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
     : { data: [], error: null };
   const notes = (noteErr ? [] : (noteRows ?? [])) as unknown as {
     id: string;
-    kind: "login_details" | "class_cancelled";
+    kind: "login_details" | "class_cancelled" | "attendance_report";
     status: AlertStatus;
     to_phone: string;
     error: string | null;
@@ -191,12 +191,16 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                       <td className={`${ui.td} whitespace-nowrap text-xs`}>
                         {formatDate(n.created_at)} {formatClockIST(n.created_at)}
                       </td>
-                      <td className={ui.td}>{n.kind === "login_details" ? "Login details" : "Class cancelled"}</td>
+                      <td className={ui.td}>{n.kind === "login_details" ? "Login details" : n.kind === "attendance_report" ? "Attendance report" : "Class cancelled"}</td>
                       <td className={ui.td}>
                         {n.students?.name ?? "—"} <span className={ui.muted}>#{n.students?.roll_no}</span>
                       </td>
                       <td className={`${ui.td} text-xs`}>
-                        {n.kind === "class_cancelled" ? `${n.params[1]} · ${n.params[2]} · ${n.params[3]}` : `Roll ${n.params[3]}`}
+                        {n.kind === "class_cancelled"
+                          ? `${n.params[1]} · ${n.params[2]} · ${n.params[3]}`
+                          : n.kind === "attendance_report"
+                            ? `${n.params[1]} · ${n.params[2]}/${n.params[3]} (${n.params[4]})`
+                            : `Roll ${n.params[3]}`}
                       </td>
                       <td className={`${ui.td} whitespace-nowrap text-xs`}>{n.to_phone}</td>
                       <td className={ui.td}>

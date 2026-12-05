@@ -1,10 +1,11 @@
 "use client";
 
 import { DateInput } from "@/components/date-input";
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import { chipBase, statusChip, statusLabel, statusSymbol, ui } from "@/components/ui";
 import type { ReasonRow } from "@/lib/reports";
+import { REASON_LABEL, reasonGroup, type ReasonGroup } from "@/lib/reason-category";
+import { OpenCard } from "./report-card";
 
 const SHOW = 300;
 const shortDate = (d: string) =>
@@ -14,6 +15,13 @@ const shortDate = (d: string) =>
 export function ReasonsTable({ reasons, from, to }: { reasons: ReasonRow[]; from: string; to: string }) {
   const [date, setDate] = useState("");
   const [student, setStudent] = useState("");
+  const [group, setGroup] = useState<ReasonGroup | "">("");
+  const groupOf = useMemo(() => reasons.map((r) => reasonGroup(r.reason)), [reasons]);
+  const groups = useMemo(() => {
+    const c = new Map<ReasonGroup, number>();
+    for (const g of groupOf) c.set(g, (c.get(g) ?? 0) + 1);
+    return [...c.entries()].sort((a, b) => (a[0] === "other" ? 1 : b[0] === "other" ? -1 : b[1] - a[1]));
+  }, [groupOf]);
 
   const students = useMemo(
     () => [...new Map(reasons.map((r) => [r.student_id, `${r.name} · ${r.roll_no}`])).values()].sort(),
@@ -21,14 +29,34 @@ export function ReasonsTable({ reasons, from, to }: { reasons: ReasonRow[]; from
   );
   const q = student.trim().toLowerCase();
   const shown = reasons.filter(
-    (r) =>
+    (r, i) =>
+      (!group || groupOf[i] === group) &&
       (!date || r.date === date) &&
       (!q || r.name.toLowerCase().includes(q) || r.roll_no.toLowerCase().includes(q) || `${r.name} · ${r.roll_no}`.toLowerCase() === q),
   );
-  const filtered = !!date || !!q;
+  const filtered = !!date || !!q || !!group;
 
   return (
     <div className="mt-3 space-y-3">
+      {groups.length > 1 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Reasons by kind">
+          {groups.map(([g, n]) => (
+            <button
+              key={g}
+              type="button"
+              aria-pressed={group === g}
+              onClick={() => setGroup(group === g ? "" : g)}
+              className={`rounded-full px-3 py-1.5 text-sm font-semibold transition ${
+                group === g
+                  ? "bg-blue-900 text-white dark:bg-blue-600"
+                  : "bg-zinc-100 text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+              }`}
+            >
+              {REASON_LABEL[g]} <span className="tabular-nums opacity-75">{n}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <label className={ui.label} htmlFor="reason-date">Date</label>
@@ -64,6 +92,7 @@ export function ReasonsTable({ reasons, from, to }: { reasons: ReasonRow[]; from
             onClick={() => {
               setDate("");
               setStudent("");
+              setGroup("");
             }}
           >
             Clear
@@ -94,7 +123,7 @@ export function ReasonsTable({ reasons, from, to }: { reasons: ReasonRow[]; from
                 <tr key={`${x.date}-${x.student_id}-${x.batch}-${i}`}>
                   <td className={`${ui.td} whitespace-nowrap`}>{shortDate(x.date)}</td>
                   <td className={ui.td}>
-                    <Link href={`/admin/students/${x.student_id}`} className="underline">{x.name}</Link>
+                    <OpenCard id={x.student_id} name={x.name} />
                     <span className={`${ui.muted} ml-2`}>#{x.roll_no}</span>
                   </td>
                   <td className={`${ui.td} text-xs`}>{x.batch}</td>
