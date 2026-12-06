@@ -8,7 +8,9 @@ import { Logo } from "@/components/logo";
 const QR_SECONDS = 15;
 
 type Feed = {
-  url: string;
+  /** null: opened with a teacher's login and none of their batches is open, so no code. */
+  url: string | null;
+  onlyMine?: boolean;
   expiresAt: number;
   serverNow: number;
   selectedBatchId: string | null;
@@ -60,7 +62,7 @@ export function KioskQr() {
       }
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as Feed;
-      const svg = await QRCode.toString(data.url, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+      const svg = data.url ? await QRCode.toString(data.url, { type: "svg", margin: 1, errorCorrectionLevel: "M" }) : "";
       if (mine !== requestNo.current) return;
       offset.current = data.serverNow - Date.now();
       setFeed(data);
@@ -132,7 +134,10 @@ export function KioskQr() {
         {open.length === 0 && (
           <div>
             <p className="text-sm font-semibold tracking-[0.12em] text-amber-300 uppercase">Check-in</p>
-            <p className="font-display mt-2 text-3xl leading-tight font-extrabold">No batch is open right now</p>
+            <p className="font-display mt-2 text-3xl leading-tight font-extrabold">
+              {feed?.onlyMine ? "None of your batches is open right now" : "No batch is open right now"}
+            </p>
+            {feed?.onlyMine && <p className="mt-2 text-blue-100">This screen is open with your teacher login, so it shows your batches only.</p>}
           </div>
         )}
 
@@ -235,6 +240,10 @@ export function KioskQr() {
                 className="h-full w-full [&>svg]:h-full [&>svg]:w-full"
                 dangerouslySetInnerHTML={{ __html: qrSvg }}
               />
+            ) : feed && !feed.url ? (
+              <div className="flex h-full items-center justify-center p-4 text-center text-lg font-semibold text-zinc-500">
+                The QR appears when one of your batches opens (15 min before class).
+              </div>
             ) : (
               <div className="flex h-full items-center justify-center text-zinc-500">Loading…</div>
             )}
