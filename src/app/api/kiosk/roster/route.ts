@@ -21,9 +21,10 @@ export async function GET() {
     .from("batches")
     .select("id, name, schedule")
     .eq("active", true);
-  const open = batchesOnDay((batches ?? []) as { id: string; name: string; schedule: Schedule }[], weekday).filter((b) =>
-    isOpenAt(b, minutes),
-  );
+  // Most recently opened first (latest start time at the top), so the class that just opened is easiest to find.
+  const open = batchesOnDay((batches ?? []) as { id: string; name: string; schedule: Schedule }[], weekday)
+    .filter((b) => isOpenAt(b, minutes))
+    .sort((a, b) => b.start_time.localeCompare(a.start_time) || a.name.localeCompare(b.name));
   if (open.length === 0) return NextResponse.json({ batches: [] }, { headers: { "Cache-Control": "no-store" } });
 
   const openIds = open.map((b) => b.id);
