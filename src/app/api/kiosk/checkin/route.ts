@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   // A teacher's login checks students in to that teacher's own batches only.
   if (account.role === "teacher") {
     const mine = await allowedBatchIds();
-    if (!parsed.data.batch_id || !mine.includes(parsed.data.batch_id)) return fail("This kiosk is open with a teacher's login: only their own batches can check in here.", 403);
+    if (!parsed.data.batch_id || !mine?.includes(parsed.data.batch_id)) return fail("This kiosk is open with a teacher's login: only their own batches can check in here.", 403);
   }
   const { student_id, face } = parsed.data;
 
