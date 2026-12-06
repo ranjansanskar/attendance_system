@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { kioskAccount } from "@/lib/auth";
+import { allowedBatchIds, kioskAccount } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isOpenAt } from "@/lib/checkin";
 import { nowIST } from "@/lib/time";
@@ -11,9 +11,12 @@ export const dynamic = "force-dynamic";
  * Kiosk name list: students of every batch open for check-in right now, with whether they are
  * already marked and whether their face is registered. Students tap their own name, then the face
  * check confirms it's really them. Guests a teacher added for today are listed under the batch they visit.
+ * Opened with a teacher's login, only that teacher's batches are listed.
  */
 export async function GET() {
-  if (!(await kioskAccount())) return NextResponse.json({ error: "Kiosk is logged out." }, { status: 401 });
+  const account = await kioskAccount();
+  if (!account) return NextResponse.json({ error: "Kiosk is logged out." }, { status: 401 });
+  const mine = account.role === "teacher" ? await allowedBatchIds() : null;
   const db = createAdminClient();
   const { date, weekday, minutes } = nowIST();
 
@@ -23,9 +26,9 @@ export async function GET() {
     .eq("active", true);
   // Most recently opened first (latest start time at the top), so the class that just opened is easiest to find.
   const open = batchesOnDay((batches ?? []) as { id: string; name: string; schedule: Schedule }[], weekday)
-    .filter((b) => isOpenAt(b, minutes))
+    .filter((b) => isOpenAt(b, minutes) && (!mine || mine.includes(b.id)))
     .sort((a, b) => b.start_time.localeCompare(a.start_time) || a.name.localeCompare(b.name));
-  if (open.length === 0) return NextResponse.json({ batches: [] }, { headers: { "Cache-Control": "no-store" } });
+  if (open.length === 0) return NextResponse.json({ batches: [], onlyMine: !!mine }, { headers: { "Cache-Control": "no-store" } });
 
   const openIds = open.map((b) => b.id);
   const [{ data: members }, { data: sessions }, { data: guests }] = await Promise.all([
@@ -84,5 +87,5 @@ export async function GET() {
     };
   });
 
-  return NextResponse.json({ batches: result }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ batches: result, onlyMine: !!mine }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { kioskAccount } from "@/lib/auth";
+import { allowedBatchIds, kioskAccount } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordCheckin } from "@/lib/checkin";
 import { bestMatch, decodeJpeg, getFaceSettings, isValidEmbedding, loadEmbeddings, maybeLearn } from "@/lib/face";
@@ -29,9 +29,15 @@ function fail(error: string, status = 400, extra: Record<string, unknown> = {}) 
  * registered phone to prove who the student is.
  */
 export async function POST(request: Request) {
-  if (!(await kioskAccount())) return fail("Kiosk is logged out. Ask the office to log in again.", 401);
+  const account = await kioskAccount();
+  if (!account) return fail("Kiosk is logged out. Ask the office to log in again.", 401);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail("Invalid request.");
+  // A teacher's login checks students in to that teacher's own batches only.
+  if (account.role === "teacher") {
+    const mine = await allowedBatchIds();
+    if (!parsed.data.batch_id || !mine.includes(parsed.data.batch_id)) return fail("This kiosk is open with a teacher's login: only their own batches can check in here.", 403);
+  }
   const { student_id, face } = parsed.data;
 
   const db = createAdminClient();

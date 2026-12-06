@@ -41,6 +41,7 @@ export function KioskFace() {
   const [loadError, setLoadError] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "list" });
   const [search, setSearch] = useState("");
+  const [onlyMine, setOnlyMine] = useState(false); // opened with a teacher's login: their batches only
 
   const loadRoster = useCallback(async () => {
     try {
@@ -48,6 +49,7 @@ export function KioskFace() {
       if (res.status === 401) return setLoadError("Kiosk is logged out. Ask the office to log in again.");
       const data = await res.json();
       setBatches(data.batches);
+      setOnlyMine(!!data.onlyMine);
       setLoadError("");
     } catch {
       setLoadError("No internet connection. Retrying…");
@@ -161,11 +163,13 @@ export function KioskFace() {
             {batches === null && !loadError && <p className="text-zinc-500">Loading…</p>}
             {batches?.length === 0 && (
               <p className="rounded-xl bg-zinc-50 p-8 text-center text-lg text-zinc-600">
-                No batch is open for check-in right now. Check-in opens 15 minutes before class.
+                {onlyMine ? "None of your batches is open for check-in right now." : "No batch is open for check-in right now."} Check-in opens 15
+                minutes before class.
               </p>
             )}
             {batches && batches.length > 0 && (
               <>
+                {onlyMine && <p className="text-sm text-zinc-500">Showing your batches only (opened with your teacher login).</p>}
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
