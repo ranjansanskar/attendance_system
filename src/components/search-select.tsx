@@ -3,9 +3,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ui } from "@/components/ui";
 
-export type SelectOption = { value: string; label: string; group?: string | null; hint?: string };
+import { matchesSearch } from "@/lib/search";
 
-const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** `tokens`: extra search words, e.g. a batch's timings from scheduleTokens ("4pm", "16:00", "mon"). */
+export type SelectOption = { value: string; label: string; group?: string | null; hint?: string; tokens?: string[] };
 
 /**
  * A dropdown you can also type into: click to see every option, or type to narrow the list
@@ -63,12 +64,7 @@ export function SearchSelect({
 
   const shown = useMemo(() => {
     if (!typed || !text.trim()) return options;
-    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-    return options.filter((o) => {
-      const hay = `${o.label} ${o.group ?? ""} ${o.hint ?? ""}`.toLowerCase();
-      const hayClean = clean(hay);
-      return words.every((w) => hay.includes(w) || (clean(w) && hayClean.includes(clean(w))));
-    });
+    return options.filter((o) => matchesSearch(text, { text: `${o.label} ${o.group ?? ""} ${o.hint ?? ""}`, tokens: o.tokens }));
   }, [options, text, typed]);
 
   useEffect(() => {

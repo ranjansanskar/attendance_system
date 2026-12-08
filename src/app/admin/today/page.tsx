@@ -10,6 +10,8 @@ import { markAttendance } from "./actions";
 import { addGuest, markGuestPresent, removeGuest, reviewGuest } from "./guest-actions";
 import { StudentSearch } from "./student-search";
 import { SearchSelect } from "@/components/search-select";
+import { AutoSubmitForm } from "@/components/auto-submit-form";
+import { scheduleTokens } from "@/lib/search";
 
 export const metadata = { title: "Attendance" };
 export const dynamic = "force-dynamic";
@@ -385,7 +387,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-5">
       <h1 className={ui.h1}>Attendance</h1>
-      <form className="flex flex-wrap items-end gap-3">
+      <AutoSubmitForm className="flex flex-wrap items-end gap-3">
         <div>
           <label className={ui.label}>Date</label>
           <DateInput name="date" defaultValue={date} max={now.date} />
@@ -395,15 +397,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           <SearchSelect
             name="batch"
             defaultValue={batch?.id ?? ""}
+            submitOnChange
+            placeholder="Batch name or time (e.g. 4pm)"
             options={batches.map((b) => {
               const r = ruleFor(b.schedule, weekday);
-              return { value: b.id, label: b.name, hint: r ? formatTime(r.start_time) : "not on this day" };
+              return { value: b.id, label: b.name, hint: r ? formatTime(r.start_time) : "not on this day", tokens: scheduleTokens(b.schedule) };
             })}
           />
         </div>
-        <button className={ui.buttonSecondary}>Show</button>
         <Link href="/admin/today" className="pb-2 text-sm underline">Now</Link>
-      </form>
+      </AutoSubmitForm>
       {!canEdit && <p className={ui.muted}>Teachers can change attendance for the last 7 days only.</p>}
       {batch && (
         <p className={ui.muted}>

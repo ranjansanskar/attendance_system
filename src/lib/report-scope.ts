@@ -10,10 +10,10 @@ import { listCentres } from "@/lib/centre";
 export async function reportFilters(db: SupabaseClient, sp: { batch?: string | null; centre?: string | null }) {
   const scope = await allowedBatchIds(); // null = admin
   const [{ data: rows }, centres] = await Promise.all([
-    db.from("batches").select("id, name, active, centre_id").order("name"),
+    db.from("batches").select("id, name, active, centre_id, schedule").order("name"),
     listCentres(db),
   ]);
-  const mine = ((rows ?? []) as { id: string; name: string; active: boolean; centre_id: string | null }[]).filter(
+  const mine = ((rows ?? []) as { id: string; name: string; active: boolean; centre_id: string | null; schedule: { days: number[]; start_time: string; end_time: string }[] | null }[]).filter(
     (b) => !scope || scope.includes(b.id),
   );
   const myCentres = (centres ?? []).filter((c) => mine.some((b) => b.centre_id === c.id)).map((c) => ({ id: c.id, name: c.name }));

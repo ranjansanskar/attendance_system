@@ -14,6 +14,8 @@ import { ReportCards } from "./report-card";
 import { Bands } from "./bands";
 import { Summary } from "./summary";
 import { StudentFinder, StudentTable } from "./student-search";
+import { AutoSubmitForm } from "@/components/auto-submit-form";
+import { scheduleTokens } from "@/lib/search";
 import { PrintButton } from "./print-button";
 import { SendReport } from "./send-report";
 import { SearchSelect } from "@/components/search-select";
@@ -41,6 +43,8 @@ export default async function ReportsPage({
   const f = await reportFilters(db, { batch: sp.batch, centre: sp.centre });
   const { scope, centres, centre, batchId } = f;
   const allBatches = f.batches;
+  // Timing search words per batch name ("4pm", "16:00", "mon"), for the batch picker and the student searches.
+  const batchTokens: Record<string, string[]> = Object.fromEntries(allBatches.map((b) => [b.name, scheduleTokens(b.schedule)]));
   const { prevFrom, prevTo } = previousPeriod(from, to);
   const [report, prev, { data: settings }] = await Promise.all([
     buildReport(db, from, to, batchId, f.allowed),
@@ -146,7 +150,7 @@ export default async function ReportsPage({
             );
           })}
         </nav>
-        <form className="flex flex-wrap items-end gap-3">
+        <AutoSubmitForm className="flex flex-wrap items-end gap-3">
           {centre && <input type="hidden" name="centre" value={centre} />}
           <div>
             <label className={ui.label}>From</label>
@@ -161,9 +165,11 @@ export default async function ReportsPage({
             <SearchSelect
               name="batch"
               defaultValue={batchId ?? ""}
+              submitOnChange
+              placeholder="Batch name or time (e.g. 4pm)"
               options={[
                 { value: "", label: f.centreName ? `All ${f.centreName} batches` : scope ? "All my batches" : "All batches" },
-                ...allBatches.map((b) => ({ value: b.id, label: `${b.name}${b.active ? "" : " (inactive)"}` })),
+                ...allBatches.map((b) => ({ value: b.id, label: `${b.name}${b.active ? "" : " (inactive)"}`, tokens: batchTokens[b.name] })),
               ]}
             />
           </div>
@@ -171,13 +177,12 @@ export default async function ReportsPage({
             <label className={ui.label}>Flag below (%)</label>
             <input className={ui.input} type="number" name="min" min={1} max={100} defaultValue={minPct} />
           </div>
-          <button className={ui.buttonSecondary}>Show</button>
-        </form>
+        </AutoSubmitForm>
       </div>
 
       <Summary text={summary} />
 
-      <StudentFinder students={report.students.map((x) => ({ id: x.id, name: x.name, roll_no: x.roll_no, pct: x.pct, batches: x.batches, parent_phone: x.parent_phone }))} min={minPct} />
+      <StudentFinder students={report.students.map((x) => ({ id: x.id, name: x.name, roll_no: x.roll_no, pct: x.pct, batches: x.batches, parent_phone: x.parent_phone }))} min={minPct} batchTokens={batchTokens} />
 
       <div className="grid gap-4 sm:grid-cols-4">
         <Tile label="Overall attendance" value={fmtPct(report.totals.pct)} warn={report.totals.pct !== null && report.totals.pct < minPct} />
@@ -250,7 +255,7 @@ export default async function ReportsPage({
 
       <section className={ui.card}>
         <h2 className={`${ui.h2} mb-3`}>All students ({report.students.length})</h2>
-        <StudentTable rows={report.students} min={minPct} searchable />
+        <StudentTable rows={report.students} min={minPct} searchable batchTokens={batchTokens} />
       </section>
 
       <section className={ui.card}>

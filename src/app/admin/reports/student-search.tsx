@@ -5,14 +5,20 @@ import { ui } from "@/components/ui";
 import { formatPhone } from "@/lib/phone";
 import type { Report } from "@/lib/reports";
 import { OpenCard, useReportCard } from "./report-card";
+import { matchesSearch } from "@/lib/search";
 
 const fmtPct = (p: number | null) => (p === null ? "—" : `${p}%`);
 const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-type Findable = { name: string; roll_no: string; parent_phone?: string };
+type Findable = { name: string; roll_no: string; parent_phone?: string; batches?: string[] };
+type Tokens = Record<string, string[]>;
 
-/** Name (every word), roll number or parent phone; dots, spaces and capitals don't matter. */
-function matches(s: Findable, q: string) {
+/**
+ * Name (every word), roll number, parent phone, or one of their batches by name or timing ("4pm", "mon");
+ * dots, spaces and capitals don't matter.
+ */
+function matches(s: Findable, q: string, tokens: Tokens = {}) {
+  if (s.batches?.some((b) => matchesSearch(q, { text: b, tokens: tokens[b] }))) return true;
   const t = q.trim().toLowerCase();
   const words = t.split(/\s+/);
   const qc = clean(t);
@@ -26,14 +32,14 @@ function matches(s: Findable, q: string) {
 type Hit = { id: string; name: string; roll_no: string; pct: number | null; batches: string[]; parent_phone: string };
 
 /** Search box at the top of the report: type a name or roll number, pick a student, their report card opens. */
-export function StudentFinder({ students, min }: { students: Hit[]; min: number }) {
+export function StudentFinder({ students, min, batchTokens }: { students: Hit[]; min: number; batchTokens?: Tokens }) {
   const { open } = useReportCard();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const [show, setShow] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
-  const hits = useMemo(() => (q.trim() ? students.filter((s) => matches(s, q)).slice(0, 8) : []), [q, students]);
+  const hits = useMemo(() => (q.trim() ? students.filter((s) => matches(s, q, batchTokens)).slice(0, 8) : []), [q, students, batchTokens]);
 
   // "/" jumps to the search box (when not typing somewhere else).
   useEffect(() => {
@@ -67,7 +73,7 @@ export function StudentFinder({ students, min }: { students: Hit[]; min: number 
         aria-expanded={show && hits.length > 0}
         aria-controls={listId}
         aria-activedescendant={show && hits[active] ? `${listId}-${active}` : undefined}
-        placeholder={`Find a student in this report (${students.length})… name, roll number or parent phone`}
+        placeholder={`Find a student in this report (${students.length})… name, roll no., phone, batch or time`}
         className="min-h-13 w-full rounded-2xl bg-white py-3 pr-12 pl-12 text-base text-zinc-900 shadow-[0_0_0_1.5px_rgb(15_42_92/0.15),0_6px_18px_-10px_rgb(15_42_92/0.35)] outline-none placeholder:text-zinc-400 focus:shadow-[0_0_0_2px_rgb(30_75_168),0_6px_18px_-10px_rgb(15_42_92/0.35)] dark:bg-zinc-900 dark:text-zinc-100 dark:shadow-[0_0_0_1.5px_rgb(255_255_255/0.15)]"
         value={q}
         onChange={(e) => {
@@ -125,9 +131,19 @@ export function StudentFinder({ students, min }: { students: Hit[]; min: number 
   );
 }
 
-export function StudentTable({ rows: all, min, searchable = false }: { rows: Report["students"]; min: number; searchable?: boolean }) {
+export function StudentTable({
+  rows: all,
+  min,
+  searchable = false,
+  batchTokens,
+}: {
+  rows: Report["students"];
+  min: number;
+  searchable?: boolean;
+  batchTokens?: Tokens;
+}) {
   const [q, setQ] = useState("");
-  const rows = q.trim() ? all.filter((s) => matches(s, q)) : all;
+  const rows = q.trim() ? all.filter((s) => matches(s, q, batchTokens)) : all;
   return (
     <>
     {searchable && (
@@ -136,7 +152,7 @@ export function StudentTable({ rows: all, min, searchable = false }: { rows: Rep
           type="search"
           aria-label="Search students in this list"
           className={`${ui.input} max-w-sm`}
-          placeholder="Filter by name, roll number or phone…"
+          placeholder="Name, roll number, phone, batch or time (e.g. 4pm)…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />

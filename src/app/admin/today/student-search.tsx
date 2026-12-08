@@ -29,7 +29,12 @@ export function StudentSearch({ students, name, label }: { students: PickStudent
     return students
       .filter((s) => {
         const n = s.name.toLowerCase();
-        return words.every((w) => n.includes(w)) || (qc.length >= 2 && clean(s.roll_no).includes(qc));
+        const b = s.batches.toLowerCase();
+        return (
+          words.every((w) => n.includes(w)) ||
+          (qc.length >= 2 && clean(s.roll_no).includes(qc)) ||
+          (qc.length >= 2 && words.every((w) => b.includes(w) || clean(b).includes(clean(w))))
+        );
       })
       .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name))
       .slice(0, MAX_SHOWN);
@@ -51,7 +56,7 @@ export function StudentSearch({ students, name, label }: { students: PickStudent
         id={inputId}
         type="search"
         className={ui.input}
-        placeholder="Type a name or roll number…"
+        placeholder="Type a name, roll number or batch…"
         autoComplete="off"
         role="combobox"
         aria-expanded={open && matches.length > 0}
