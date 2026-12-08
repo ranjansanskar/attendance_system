@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ui } from "@/components/ui";
 import { SearchSelect } from "@/components/search-select";
+import { matchesSearch } from "@/lib/search";
 
 export type BatchListRow = {
   id: string;
@@ -11,13 +12,14 @@ export type BatchListRow = {
   subject: string | null;
   centre: string | null;
   timings: string;
+  /** Timing search words ("4pm", "16:00", "mon"…), from scheduleTokens. */
+  timeTokens: string[];
   teachers: string[];
   students: number;
   active: boolean;
 };
 
 const NONE = "__none__";
-const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** Batch list with a search box and centre / teacher filters (all in the browser; the list is small). */
 export function BatchTable({ rows, showCentre, isAdmin }: { rows: BatchListRow[]; showCentre: boolean; isAdmin: boolean }) {
@@ -30,14 +32,10 @@ export function BatchTable({ rows, showCentre, isAdmin }: { rows: BatchListRow[]
   const anyWithoutTeacher = rows.some((r) => r.teachers.length === 0);
 
   const shown = useMemo(() => {
-    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return rows.filter((r) => {
       if (centre && r.centre !== centre) return false;
       if (teacher === NONE ? r.teachers.length > 0 : teacher && !r.teachers.includes(teacher)) return false;
-      if (!words.length) return true;
-      const hay = `${r.name} ${r.subject ?? ""} ${r.centre ?? ""} ${r.teachers.join(" ")}`.toLowerCase();
-      const hayClean = clean(hay);
-      return words.every((w) => hay.includes(w) || (clean(w) && hayClean.includes(clean(w))));
+      return matchesSearch(query, { text: `${r.name} ${r.subject ?? ""} ${r.centre ?? ""} ${r.teachers.join(" ")} ${r.timings}`, tokens: r.timeTokens });
     });
   }, [rows, query, centre, teacher]);
 
@@ -52,7 +50,7 @@ export function BatchTable({ rows, showCentre, isAdmin }: { rows: BatchListRow[]
             id="batch-search"
             type="search"
             className={ui.input}
-            placeholder="Batch, subject or teacher…"
+            placeholder="Batch, subject, teacher or timing (e.g. 4pm, mon)…"
             autoComplete="off"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

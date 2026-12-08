@@ -1,6 +1,7 @@
 import { isAdminRole, requireStaff } from "@/lib/auth";
 import { formatDate, todayIST } from "@/lib/time";
 import { firstStart, formatSchedule, type Schedule } from "@/lib/schedule";
+import { scheduleTokens } from "@/lib/search";
 import { ui } from "@/components/ui";
 import { BatchForm } from "./batch-form";
 import { BatchTable, type BatchListRow } from "./batch-table";
@@ -53,6 +54,7 @@ export default async function BatchesPage() {
     subject: b.subject,
     centre: centreOf.get(b.id) ?? null,
     timings: formatSchedule(b.schedule),
+    timeTokens: scheduleTokens(b.schedule),
     teachers: b.batch_teachers.map((t) => t.staff?.name).filter((n): n is string => !!n),
     students: b.student_batches[0]?.count ?? 0,
     active: b.active,

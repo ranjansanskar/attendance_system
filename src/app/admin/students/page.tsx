@@ -6,6 +6,8 @@ import { BulkPinPanel, SendLoginToAllPanel } from "./pin-panels";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { listCentres } from "@/lib/centre";
 import { StudentFilters } from "./student-filters";
+import { matchesSearch, scheduleTokens } from "@/lib/search";
+import { formatSchedule, type Schedule } from "@/lib/schedule";
 
 type Row = {
   id: string;
@@ -14,7 +16,7 @@ type Row = {
   parent_phone: string;
   checkin_method: "phone" | "kiosk";
   active: boolean;
-  student_batches: { batches: { name: string } }[];
+  student_batches: { batch_id: string; batches: { name: string } }[];
   face_embeddings: { count: number }[];
 };
 
@@ -28,24 +30,23 @@ export default async function StudentsPage({
 
   // centre_id exists from migration 0010; without it, no centre filter.
   const [{ data: batchRows, error: batchErr }, centres] = await Promise.all([
-    supabase.from("batches").select("id, name, centre_id").order("name"),
+    supabase.from("batches").select("id, name, centre_id, schedule").order("name"),
     listCentres(supabase),
   ]);
-  const { data: plainBatches } = batchErr ? await supabase.from("batches").select("id, name").order("name") : { data: null };
+  const { data: plainBatches } = batchErr ? await supabase.from("batches").select("id, name, schedule").order("name") : { data: null };
   const batches = (batchErr ? (plainBatches ?? []).map((b) => ({ ...b, centre_id: null })) : (batchRows ?? [])) as {
     id: string;
     name: string;
     centre_id: string | null;
+    schedule: Schedule | null;
   }[];
 
   let query = supabase
     .from("students")
-    .select("id, roll_no, name, parent_phone, checkin_method, active, student_batches(batches(name)), face_embeddings(count)")
+    .select("id, roll_no, name, parent_phone, checkin_method, active, student_batches(batch_id, batches(name)), face_embeddings(count)")
     .eq("face_embeddings.source", "enrollment")
     .order("roll_no");
   if (!inactive) query = query.eq("active", true);
-  const term = q.replace(/[,()%*]/g, " ").trim();
-  if (term) query = query.or(`name.ilike.%${term}%,roll_no.ilike.%${term}%`);
   // Batch wins over centre (the batch picker only offers the chosen centre's batches anyway).
   const centreBatchIds = centre && !batch ? batches.filter((b) => b.centre_id === centre).map((b) => b.id) : null;
   if (batch || centreBatchIds) {
@@ -56,7 +57,21 @@ export default async function StudentsPage({
     query = query.in("id", [...new Set((ids ?? []).map((r) => r.student_id))]);
   }
   const { data, error } = await query;
-  const students = ((data ?? []) as unknown as Row[]).sort((a, b) =>
+  // Search by name / roll number, or by a batch's name or timing ("4pm", "16:00", "mon"): shows that batch's students.
+  const batchFind = new Map(
+    batches.map((b) => [b.id, { text: `${b.name} ${b.schedule ? formatSchedule(b.schedule) : ""}`, tokens: scheduleTokens(b.schedule) }]),
+  );
+  const students = ((data ?? []) as unknown as Row[])
+    .filter(
+      (st) =>
+        !q.trim() ||
+        matchesSearch(q, { text: `${st.name} ${st.roll_no}` }) ||
+        st.student_batches.some((sb) => {
+          const f = batchFind.get(sb.batch_id);
+          return !!f && matchesSearch(q, f);
+        }),
+    )
+    .sort((a, b) =>
     a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }),
   );
   const isAdmin = isAdminRole(staff.role);
@@ -84,7 +99,7 @@ export default async function StudentsPage({
       )}
 
       <StudentFilters
-        key={`${q}|${batch}|${centre}|${inactive ?? ""}`}
+        key={`${batch}|${centre}|${inactive ?? ""}`}
         batches={batches}
         centres={centres}
         q={q}

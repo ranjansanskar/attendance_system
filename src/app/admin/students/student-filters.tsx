@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { ui } from "@/components/ui";
 import { SearchSelect } from "@/components/search-select";
 
@@ -11,8 +11,9 @@ type CentreOpt = { id: string; name: string };
 const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /**
- * Student list filters: name / roll search, centre, batch (type to find it, or pick from the list), inactive.
- * Centre and batch apply straight away; the search box on Enter or "Filter".
+ * Student list filters: search (name, roll number, batch name or timing such as "4pm"), centre,
+ * batch (type to find it, or pick from the list), inactive. Everything applies straight away;
+ * the search box a moment after you stop typing.
  */
 export function StudentFilters({
   batches,
@@ -33,16 +34,32 @@ export function StudentFilters({
   const path = usePathname();
   const [text, setText] = useState(q);
   const [showInactive, setShowInactive] = useState(inactive);
+  const [pending, start] = useTransition();
+  const box = useRef<HTMLInputElement>(null);
 
-  const go = (next: { q?: string; batch?: string; centre?: string; inactive?: boolean }) => {
+  const go = (next: { q?: string; batch?: string; centre?: string; inactive?: boolean }, replace = false) => {
     const v = { q: text, batch, centre, inactive: showInactive, ...next };
     const p = new URLSearchParams();
     if (v.q.trim()) p.set("q", v.q.trim());
     if (v.centre) p.set("centre", v.centre);
     if (v.batch) p.set("batch", v.batch);
     if (v.inactive) p.set("inactive", "1");
-    router.push(p.size ? `${path}?${p}` : path);
+    const url = p.size ? `${path}?${p}` : path;
+    start(() => (replace ? router.replace(url, { scroll: false }) : router.push(url, { scroll: false })));
   };
+
+  // Search as you type: run the search 350 ms after the last key.
+  useEffect(() => {
+    if (text.trim() === q.trim()) return;
+    const t = setTimeout(() => go({ q: text }, true), 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text]);
+
+  // Back / forward or "Clear" changed the search: show it in the box (unless you're typing in it).
+  useEffect(() => {
+    if (document.activeElement !== box.current) setText(q);
+  }, [q]);
 
   const inCentre = centre ? batches.filter((b) => b.centre_id === centre) : batches;
   const filtering = !!(q || batch || centre || inactive);
@@ -56,8 +73,19 @@ export function StudentFilters({
       }}
     >
       <div className="min-w-48 flex-1">
-        <label className={ui.label} htmlFor="student-q">Search</label>
-        <input id="student-q" type="search" className={ui.input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Name or roll number" />
+        <label className={ui.label} htmlFor="student-q">
+          Search {pending && <span className="ml-1 font-normal text-zinc-500" aria-live="polite">searching…</span>}
+        </label>
+        <input
+          ref={box}
+          id="student-q"
+          type="search"
+          autoComplete="off"
+          className={ui.input}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Name, roll number, batch or timing (e.g. 4pm)"
+        />
       </div>
       {centres && centres.length > 1 && (
         <div>
@@ -86,15 +114,13 @@ export function StudentFilters({
         />{" "}
         Show inactive
       </label>
-      <button className={ui.buttonSecondary}>Filter</button>
       {filtering && (
         <button
           type="button"
           className="min-h-11 px-1 text-sm font-semibold text-blue-700 underline dark:text-blue-300"
           onClick={() => {
-            setText("");
             setShowInactive(false);
-            router.push(path);
+            start(() => router.push(path, { scroll: false }));
           }}
         >
           Clear
