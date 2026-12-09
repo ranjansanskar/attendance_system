@@ -27,7 +27,7 @@ export async function runJobNow(_prev: ActionState): Promise<ActionState> {
     revalidatePath("/admin/alerts");
     revalidatePath("/admin/today");
     return {
-      ok: `Done: ${r.absentMarked} marked absent, ${r.alertsQueued} alerts queued, ${r.sent} sent, ${r.failed} failed, ${r.skipped} skipped, ${r.selfiesDeleted} old selfies deleted.`,
+      ok: `Done: ${r.absentMarked} marked absent, ${r.alertsQueued} alerts queued, ${r.sent} sent, ${r.failed} failed, ${r.skipped} skipped, ${r.duesCreated} fee dues created, ${r.feeReminders} fee reminders queued, ${r.selfiesDeleted} old selfies deleted.`,
     };
   } catch (e) {
     return { error: (e as Error).message };

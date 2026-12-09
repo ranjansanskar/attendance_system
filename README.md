@@ -409,3 +409,28 @@ such as "Kaushambi Doubts & Test" (8 AM–8 PM, every day, every student of the 
 - Send this report to parents (admins): one WhatsApp per student using the approved template `attendance_report`
   (migration `0015_attendance_report.sql`; template name can be changed with `WHATSAPP_TEMPLATE_REPORT`):
   "Dear parent, here is {{1}}'s attendance at Ranjan Tutorials for {{2}}: {{3}} of {{4}} classes attended ({{5}})."
+
+## Fees (admin, boss and director only)
+
+Setup:
+1. Supabase → SQL Editor → run `supabase/migrations/0017_fees.sql` **before** deploying.
+2. In YCloud, create a **Utility** template named `fee_reminder` (language English US) and wait for approval. Example body:
+   > Dear Parent, this is a reminder that the fee for {{1}} ({{2}}) of {{3}} is due on {{4}}. Please ignore if already paid. For queries, call {{5}}. – Ranjan Tutorials
+
+   `{{1}}` student, `{{2}}` what for (e.g. "XII Accounts B1 (I) · Dec 2026"), `{{3}}` amount due (₹), `{{4}}` due date (DD/MM/YYYY),
+   `{{5}}` contact number. Another name can be set with `WHATSAPP_TEMPLATE_FEE`.
+3. Fees → **Fee plans by batch**: set each batch's fee — monthly (amount + due day 1–28 + first month) or installments
+   (name, amount, due date for each).
+4. When the template is approved: Fees → Automatic reminders → tick ON.
+
+How it works:
+- Dues are created for every active student of a batch with a plan: each month (from the plan's first month, or the month
+  the student joined the batch if later) and every installment. They appear 7 days before the due date.
+- A student's **custom fee** (their Fees page) replaces the batch fee for that batch: the monthly amount, or the course
+  total split across the installments in the same proportions. It updates all their unpaid dues in that batch.
+- Changing a batch's fee updates unpaid dues from today on; months already past keep their amount.
+- Record payments (part payments allowed; cash / UPI / bank / cheque + receipt no.), undo a payment, waive a due, or add
+  a one-off charge (admission fee, books, a month before the plan started).
+- Reminders: "Send reminder" for one student or for every family in the current list, and automatic ones N days before,
+  on, and N days after the due date (if still unpaid). One WhatsApp per family per day at most, to the parent's number.
+  They show on the Alerts page.

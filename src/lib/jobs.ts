@@ -5,6 +5,7 @@ import { formatTime, nowIST, toMinutes, weekdayOf } from "@/lib/time";
 import { ruleFor, type Schedule } from "@/lib/schedule";
 import { sendAbsentTemplate } from "@/lib/whatsapp";
 import { sendNotifications } from "@/lib/notifications";
+import { runFeeJob } from "@/lib/fees";
 
 const MAX_ATTEMPTS = 3;
 /** Don't send an absent alert more than this long after it was created (e.g. if sending was down all day). */
@@ -239,7 +240,12 @@ export async function runTick(db: SupabaseClient, now = new Date()) {
   const absentMarked = await markAbsentees(db, now);
   const alertsQueued = await queueAlerts(db, now);
   const sending = await sendAlerts(db, now);
-  const notifications = await sendNotifications(db, now); // login details, class cancelled
+  // Fees: create new dues and queue automatic reminders (before sending, so they go out in this run).
+  const fees = await runFeeJob(db, now).catch((e) => {
+    console.error("fee job failed", e);
+    return { duesCreated: 0, feeReminders: 0 };
+  });
+  const notifications = await sendNotifications(db, now); // login details, class cancelled, fee reminders
   const selfiesDeleted = await cleanupSelfies(db, now);
-  return { absentMarked, alertsQueued, ...sending, notifications, selfiesDeleted };
+  return { absentMarked, alertsQueued, ...sending, notifications, ...fees, selfiesDeleted };
 }

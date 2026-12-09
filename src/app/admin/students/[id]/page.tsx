@@ -96,6 +96,11 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
           {student.name} <span className={ui.muted}>#{student.roll_no}</span>
         </h1>
         {!student.active && <span className="rounded bg-zinc-200 px-2 py-0.5 text-xs dark:bg-zinc-800">Inactive</span>}
+        {isAdmin && (
+          <Link href={`/admin/fees/students/${id}`} className={`${ui.buttonSecondary} ml-auto`}>
+            Fees
+          </Link>
+        )}
       </div>
 
       {isAdmin ? (

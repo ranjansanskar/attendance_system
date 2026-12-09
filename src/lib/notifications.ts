@@ -8,6 +8,8 @@ import { sendTemplate, whatsappConfig } from "@/lib/whatsapp";
  *   login_details    → template student_welcome:  {{1}} institute, {{2}} student, {{3}} app link, {{4}} roll no, {{5}} PIN
  *   class_cancelled  → template class_cancelled:  {{1}} student, {{2}} batch, {{3}} date, {{4}} reason, {{5}} contact
  *   attendance_report → template attendance_report: {{1}} student, {{2}} period, {{3}} attended, {{4}} held, {{5}} %
+ *   fee_reminder      → template fee_reminder:      {{1}} student, {{2}} what for, {{3}} amount due, {{4}} due date, {{5}} contact
+ *                       (queued by lib/fees.ts)
  * Queued here, sent by the 5-minute job (and straight away for a single student).
  */
 
@@ -204,7 +206,14 @@ export async function sendNotifications(db: SupabaseClient, now = new Date(), li
       .select("id");
     if (!claimed?.length) continue;
 
-    const template = n.kind === "login_details" ? cfg.loginTemplate : n.kind === "attendance_report" ? cfg.reportTemplate : cfg.cancelledTemplate;
+    const template =
+      n.kind === "login_details"
+        ? cfg.loginTemplate
+        : n.kind === "attendance_report"
+          ? cfg.reportTemplate
+          : n.kind === "fee_reminder"
+            ? cfg.feeTemplate
+            : cfg.cancelledTemplate;
     const res = await sendTemplate(n.to_phone, template, n.params as string[]);
     if (res.ok) {
       await db

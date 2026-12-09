@@ -53,7 +53,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
     : { data: [], error: null };
   const notes = (noteErr ? [] : (noteRows ?? [])) as unknown as {
     id: string;
-    kind: "login_details" | "class_cancelled" | "attendance_report";
+    kind: "login_details" | "class_cancelled" | "attendance_report" | "fee_reminder";
     status: AlertStatus;
     to_phone: string;
     error: string | null;
@@ -168,7 +168,8 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
         <section className={ui.card}>
           <h2 className={`${ui.h2} mb-1`}>Login details and class notices</h2>
           <p className={`${ui.muted} mb-3`}>
-            WhatsApp messages besides absent alerts: login details (roll number + PIN) and class cancelled / holiday notices.
+            WhatsApp messages besides absent alerts: login details (roll number + PIN), class cancelled / holiday notices,
+            attendance reports and fee reminders.
           </p>
           {notes.length === 0 ? (
             <p className={ui.muted}>None in this period.</p>
@@ -191,7 +192,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                       <td className={`${ui.td} whitespace-nowrap text-xs`}>
                         {formatDate(n.created_at)} {formatClockIST(n.created_at)}
                       </td>
-                      <td className={ui.td}>{n.kind === "login_details" ? "Login details" : n.kind === "attendance_report" ? "Attendance report" : "Class cancelled"}</td>
+                      <td className={ui.td}>{NOTE_LABEL[n.kind]}</td>
                       <td className={ui.td}>
                         {n.students?.name ?? "—"} <span className={ui.muted}>#{n.students?.roll_no}</span>
                       </td>
@@ -200,7 +201,9 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                           ? `${n.params[1]} · ${n.params[2]} · ${n.params[3]}`
                           : n.kind === "attendance_report"
                             ? `${n.params[1]} · ${n.params[2]}/${n.params[3]} (${n.params[4]})`
-                            : `Roll ${n.params[3]}`}
+                            : n.kind === "fee_reminder"
+                              ? `${n.params[2]} · due ${n.params[3]} · ${n.params[1]}`
+                              : `Roll ${n.params[3]}`}
                       </td>
                       <td className={`${ui.td} whitespace-nowrap text-xs`}>{n.to_phone}</td>
                       <td className={ui.td}>
@@ -220,6 +223,13 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
     </div>
   );
 }
+
+const NOTE_LABEL = {
+  login_details: "Login details",
+  class_cancelled: "Class cancelled",
+  attendance_report: "Attendance report",
+  fee_reminder: "Fee reminder",
+} as const;
 
 function Status({ ok, label }: { ok: boolean; label: string }) {
   return (
