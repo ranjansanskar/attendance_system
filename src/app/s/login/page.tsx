@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStudent } from "@/lib/student-session";
 import { ui } from "@/components/ui";
@@ -16,6 +17,12 @@ export default async function StudentLoginPage() {
         <h1 className={`${ui.h1} mt-1`}>Student log in</h1>
         <p className={`${ui.muted} mt-1 mb-6`}>Use the roll number and PIN from your slip.</p>
         <StudentLoginForm />
+        <div className="mt-6 border-t border-zinc-100 pt-5 text-center dark:border-zinc-800">
+          <p className={`${ui.muted} mb-2`}>Teacher or office staff?</p>
+          <Link href="/login" className={`${ui.buttonSecondary} w-full py-3`}>
+            Staff log in here
+          </Link>
+        </div>
       </div>
       <InstallHint />
     </main>
