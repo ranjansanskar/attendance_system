@@ -252,6 +252,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                       aria-label={`Reason for ${s.name}`}
                       className={`${ui.input} w-40 py-1.5`}
                     />
+                    {/* First submit button = what Enter in the reason box triggers: save the reason, keep the status. */}
+                    <button
+                      name="status"
+                      value={r?.status ?? ""}
+                      disabled={!r}
+                      title={r ? "Save the reason (or press Enter)" : "Mark Present, Late or Absent first"}
+                      className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                    >
+                      Enter to save
+                    </button>
                     <MarkButton status="present" current={r?.status} />
                     <MarkButton status="late" current={r?.status} />
                     <MarkButton status="absent" current={r?.status} />
