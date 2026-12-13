@@ -1,9 +1,21 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 import { ui, type ActionState } from "@/components/ui";
 import { DateInput } from "@/components/date-input";
-import { addCharge, recordPayment, saveFeePlan, saveFeeSettings, saveOverride, sendFeeReminders } from "./actions";
+import {
+  addCharge,
+  addFollowup,
+  closeCase,
+  receivePayment,
+  saveAccount,
+  saveBatchDefault,
+  saveBatchStudentFees,
+  saveFeeSettings,
+  saveStudentFee,
+  sendFeeReminders,
+} from "./actions";
+import { METHOD_LABEL } from "./labels";
 
 function Feedback({ state }: { state: ActionState }) {
   return (
@@ -15,139 +27,341 @@ function Feedback({ state }: { state: ActionState }) {
 }
 
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
-// ---------- Fee plan ----------
+// ---------- Batch default ----------
 
-export type PlanValues = {
-  mode: "monthly" | "installments";
-  monthly_amount: number | null;
-  due_day: number | null;
-  start_month: string | null; // YYYY-MM-DD
-  installments: { id: string; label: string; amount: number; due_date: string }[];
-};
-
-type Row = { id: string; label: string; amount: string; due_date: string };
-
-export function PlanForm({ batchId, initial }: { batchId: string; initial: PlanValues | null }) {
-  const [state, action, pending] = useActionState(saveFeePlan.bind(null, batchId), undefined);
-  const [mode, setMode] = useState<PlanValues["mode"]>(initial?.mode ?? "monthly");
-  const [rows, setRows] = useState<Row[]>(() =>
-    initial?.installments.length
-      ? initial.installments.map((i) => ({ id: i.id, label: i.label, amount: String(i.amount), due_date: i.due_date }))
-      : [{ id: "", label: "Installment 1", amount: "", due_date: "" }],
-  );
-  const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const total = rows.reduce((s, r) => s + (Number(r.amount.replace(/[₹,\s]/g, "")) || 0), 0);
-
+export function BatchDefaultForm({ batchId, initial }: { batchId: string; initial: { monthly_amount: number; due_day: number; start_month: string } | null }) {
+  const [state, action, pending] = useActionState(saveBatchDefault.bind(null, batchId), undefined);
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} className="space-y-3">
       <Feedback state={state} />
-      <fieldset className="flex flex-wrap gap-4 text-sm">
-        <legend className={ui.label}>How is this batch charged?</legend>
-        {(["monthly", "installments"] as const).map((m) => (
-          <label key={m} className="flex items-center gap-2 font-medium text-zinc-900 dark:text-zinc-100">
-            <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => setMode(m)} className="h-4 w-4" />
-            {m === "monthly" ? "Monthly fee" : "Installments (course fee in parts)"}
-          </label>
-        ))}
-      </fieldset>
-
-      {mode === "monthly" ? (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div>
-            <label className={ui.label}>Fee per month (₹)</label>
-            <input className={ui.input} name="monthly_amount" inputMode="decimal" required defaultValue={initial?.monthly_amount ?? ""} placeholder="2500" />
-          </div>
-          <div>
-            <label className={ui.label}>Due on day of month</label>
-            <input className={ui.input} name="due_day" type="number" min={1} max={28} required defaultValue={initial?.due_day ?? 10} />
-          </div>
-          <div>
-            <label className={ui.label}>Charge from month</label>
-            <input className={ui.input} name="start_month" type="month" required defaultValue={(initial?.start_month ?? today()).slice(0, 7)} />
-          </div>
-          <p className={`${ui.muted} sm:col-span-3`}>
-            Students added to the batch later are charged from the month they join. Changing the fee updates unpaid dues from
-            today on; past months keep their amount.
-          </p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div>
+          <label className={ui.label}>Default fee per month (₹)</label>
+          <input className={ui.input} name="monthly_amount" inputMode="decimal" required defaultValue={initial?.monthly_amount ?? ""} placeholder="2500" />
         </div>
-      ) : (
-        <div className="space-y-2">
-          <input type="hidden" name="installments" value={JSON.stringify(rows.map((r) => ({ ...r, amount: r.amount || "0" })))} />
-          {rows.map((r, i) => (
-            <div key={i} className="grid grid-cols-[1fr_7rem_10rem_auto] items-end gap-2">
-              <div>
-                {i === 0 && <label className={ui.label}>Name</label>}
-                <input className={ui.input} value={r.label} onChange={(e) => set(i, { label: e.target.value })} required aria-label="Installment name" />
-              </div>
-              <div>
-                {i === 0 && <label className={ui.label}>Amount (₹)</label>}
-                <input className={ui.input} value={r.amount} inputMode="decimal" onChange={(e) => set(i, { amount: e.target.value })} required aria-label="Amount" />
-              </div>
-              <div>
-                {i === 0 && <label className={ui.label}>Due date</label>}
-                <DateInput value={r.due_date} onChange={(e) => set(i, { due_date: e.target.value })} required aria-label="Due date" />
-              </div>
-              <button
-                type="button"
-                className="min-h-11 px-2 text-sm text-red-600 underline disabled:opacity-30 dark:text-red-400"
-                disabled={rows.length === 1}
-                onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
-              >
-                Remove
-              </button>
-            </div>
-          ))}
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              className={ui.buttonSecondary}
-              onClick={() => setRows((rs) => [...rs, { id: "", label: `Installment ${rs.length + 1}`, amount: "", due_date: "" }])}
-            >
-              + Add installment
-            </button>
-            <span className={ui.muted}>Course total: ₹{total.toLocaleString("en-IN")}</span>
-          </div>
-          <p className={ui.muted}>Every student in the batch owes every installment, whenever they joined (waive one if needed).</p>
+        <div>
+          <label className={ui.label}>Default due day</label>
+          <input className={ui.input} name="due_day" type="number" min={1} max={28} required defaultValue={initial?.due_day ?? 10} />
         </div>
+        <div>
+          <label className={ui.label}>Charge from month</label>
+          <input className={ui.input} name="start_month" type="month" required defaultValue={(initial?.start_month ?? today()).slice(0, 7)} />
+        </div>
+      </div>
+      {initial && (
+        <label className="flex items-center gap-2 text-sm text-zinc-800 dark:text-zinc-200">
+          <input type="checkbox" name="apply_all" className="h-4 w-4" />
+          Also change every student in this batch to this amount and due day (overwrites their own fee)
+        </label>
       )}
-      <button className={ui.button} disabled={pending}>{pending ? "Saving…" : "Save fee plan"}</button>
+      <p className={ui.muted}>Students without a fee of their own get this one. Change any student&apos;s fee below.</p>
+      <button className={ui.button} disabled={pending}>{pending ? "Saving…" : "Save default"}</button>
     </form>
   );
 }
 
-// ---------- Payment ----------
+// ---------- Every student's fee in a batch ----------
 
-export function PaymentForm({ dueId, balance }: { dueId: string; balance: number }) {
-  const [state, action, pending] = useActionState(recordPayment.bind(null, dueId), undefined);
+export type FeeRowValues = {
+  student_id: string;
+  name: string;
+  roll_no: string;
+  fee: { monthly_amount: number; due_day: number; start_month: string; end_month: string | null; active: boolean } | null;
+};
+
+export function BatchStudentFeesForm({ batchId, rows, fallback }: { batchId: string; rows: FeeRowValues[]; fallback: { due_day: number; start_month: string } }) {
+  const [state, action, pending] = useActionState(saveBatchStudentFees.bind(null, batchId), undefined);
   return (
-    <form action={action} className="mt-2 space-y-2">
+    <form action={action} className="space-y-3">
       <Feedback state={state} />
-      <div className="grid gap-2 sm:grid-cols-4">
+      <div className="overflow-x-auto">
+        <table className={ui.table}>
+          <thead>
+            <tr>
+              <th className={ui.th}>Student</th>
+              <th className={ui.th}>Fee / month (₹)</th>
+              <th className={ui.th}>Due day</th>
+              <th className={ui.th}>From</th>
+              <th className={ui.th}>Until (optional)</th>
+              <th className={ui.th}>Charging</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.student_id}>
+                <td className={ui.td}>
+                  <input type="hidden" name="sid" value={r.student_id} />
+                  <input type="hidden" name={`name_${r.student_id}`} value={r.name} />
+                  <span className="font-semibold">{r.name}</span>
+                  <span className={`${ui.muted} block text-xs`}>#{r.roll_no}</span>
+                </td>
+                <td className={ui.td}>
+                  <input className={`${ui.input} w-28`} name={`monthly_amount_${r.student_id}`} inputMode="decimal" defaultValue={r.fee?.monthly_amount ?? ""} placeholder="No fee" aria-label={`Fee for ${r.name}`} />
+                </td>
+                <td className={ui.td}>
+                  <input className={`${ui.input} w-20`} name={`due_day_${r.student_id}`} type="number" min={1} max={28} defaultValue={r.fee?.due_day ?? fallback.due_day} aria-label={`Due day for ${r.name}`} />
+                </td>
+                <td className={ui.td}>
+                  <input className={`${ui.input} w-40`} name={`start_month_${r.student_id}`} type="month" defaultValue={(r.fee?.start_month ?? fallback.start_month).slice(0, 7)} aria-label={`First month for ${r.name}`} />
+                </td>
+                <td className={ui.td}>
+                  <input className={`${ui.input} w-40`} name={`end_month_${r.student_id}`} type="month" defaultValue={r.fee?.end_month?.slice(0, 7) ?? ""} aria-label={`Last month for ${r.name}`} />
+                </td>
+                <td className={ui.td}>
+                  <input type="checkbox" className="h-4 w-4" name={`active_${r.student_id}`} defaultChecked={r.fee?.active ?? true} aria-label={`Charging ${r.name}`} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={ui.muted}>
+        Leave the fee empty for a student who pays nothing in this batch. Untick “Charging” to stop monthly dues (e.g. a long break).
+        A change applies to unpaid dues from this month on; past months keep their amount.
+      </p>
+      <button className={ui.button} disabled={pending}>{pending ? "Saving…" : "Save all"}</button>
+    </form>
+  );
+}
+
+// ---------- One student's fee in one batch ----------
+
+export function StudentFeeForm({
+  studentId,
+  batchId,
+  initial,
+  fallback,
+}: {
+  studentId: string;
+  batchId: string;
+  initial: (NonNullable<FeeRowValues["fee"]> & { note?: string | null }) | null;
+  fallback: { monthly_amount: number | null; due_day: number };
+}) {
+  const [state, action, pending] = useActionState(saveStudentFee.bind(null, studentId, batchId), undefined);
+  return (
+    <form action={action} className="space-y-2">
+      <Feedback state={state} />
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
         <div>
-          <label className={ui.label}>Amount (₹)</label>
-          <input className={ui.input} name="amount" inputMode="decimal" defaultValue={balance} required />
+          <label className={ui.label}>Fee / month (₹)</label>
+          <input className={ui.input} name="monthly_amount" inputMode="decimal" required defaultValue={initial?.monthly_amount ?? fallback.monthly_amount ?? ""} />
         </div>
         <div>
-          <label className={ui.label}>Paid on</label>
+          <label className={ui.label}>Due day</label>
+          <input className={ui.input} name="due_day" type="number" min={1} max={28} required defaultValue={initial?.due_day ?? fallback.due_day} />
+        </div>
+        <div>
+          <label className={ui.label}>From</label>
+          <input className={ui.input} name="start_month" type="month" required defaultValue={(initial?.start_month ?? today()).slice(0, 7)} />
+        </div>
+        <div>
+          <label className={ui.label}>Until</label>
+          <input className={ui.input} name="end_month" type="month" defaultValue={initial?.end_month?.slice(0, 7) ?? ""} />
+        </div>
+        <div className="col-span-2">
+          <label className={ui.label}>Note</label>
+          <input className={ui.input} name="note" defaultValue={initial?.note ?? ""} placeholder="e.g. sibling discount" />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="active" defaultChecked={initial?.active ?? true} className="h-4 w-4" />
+          Charging monthly
+        </label>
+        <button className={ui.buttonSecondary} disabled={pending}>{pending ? "Saving…" : initial ? "Save" : "Start charging"}</button>
+      </div>
+    </form>
+  );
+}
+
+// ---------- Receive payment ----------
+
+export type OpenDue = { id: string; label: string; due_date: string; open: number; overdue: boolean; soon: boolean };
+export type AccountOption = { id: string; name: string; kind: string };
+
+export function ReceivePaymentForm({ studentId, dues, accounts }: { studentId: string; dues: OpenDue[]; accounts: AccountOption[] }) {
+  const [state, action, pending] = useActionState(receivePayment.bind(null, studentId), undefined);
+  const [picked, setPicked] = useState<Set<string>>(() => {
+    const due = dues.filter((d) => d.overdue || d.soon);
+    return new Set((due.length ? due : dues.slice(0, 1)).map((d) => d.id));
+  });
+  const [method, setMethod] = useState("cash");
+  const [amount, setAmount] = useState<string | null>(null);
+  const pickedTotal = useMemo(() => dues.filter((d) => picked.has(d.id)).reduce((s, d) => s + d.open, 0), [dues, picked]);
+  const suggested = accounts.filter((a) => (method === "cash" ? a.kind === "cash" : method === "upi" ? a.kind === "upi" || a.kind === "bank" : a.kind === "bank"));
+  const toggle = (id: string) =>
+    setPicked((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  if (dues.length === 0) return <p className={ui.muted}>Nothing is waiting to be paid. Add a charge below for anything extra.</p>;
+
+  return (
+    <form action={action} className="space-y-4">
+      <Feedback state={state} />
+      <fieldset>
+        <legend className={ui.label}>For which fees? (paid oldest first)</legend>
+        <div className="grid gap-1 sm:grid-cols-2">
+          {dues.map((d) => (
+            <label key={d.id} className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800">
+              <input type="checkbox" name="due_id" value={d.id} checked={picked.has(d.id)} onChange={() => toggle(d.id)} className="h-4 w-4" />
+              <span className={d.overdue ? "font-semibold text-red-700 dark:text-red-400" : ""}>{d.label}</span>
+              <span className={`${ui.muted} ml-auto text-xs tabular-nums`}>{inr(d.open)}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="grid gap-3 sm:grid-cols-4">
+        <div>
+          <label className={ui.label}>Amount received (₹)</label>
+          <input className={ui.input} name="amount" inputMode="decimal" required value={amount ?? String(pickedTotal)} onChange={(e) => setAmount(e.target.value)} />
+          {amount !== null && Number(amount) !== pickedTotal && (
+            <button type="button" className="mt-1 text-xs underline" onClick={() => setAmount(null)}>Use {inr(pickedTotal)} (ticked fees)</button>
+          )}
+        </div>
+        <div>
+          <label className={ui.label}>Received on</label>
           <DateInput name="paid_on" defaultValue={today()} max={today()} required />
         </div>
         <div>
           <label className={ui.label}>Mode</label>
-          <select className={ui.input} name="method" defaultValue="cash">
-            <option value="cash">Cash</option>
-            <option value="upi">UPI</option>
-            <option value="bank">Bank transfer</option>
-            <option value="cheque">Cheque</option>
-            <option value="other">Other</option>
+          <select className={ui.input} name="method" value={method} onChange={(e) => setMethod(e.target.value)}>
+            {Object.entries(METHOD_LABEL).map(([k, v]) => (
+              <option key={k} value={k}>{v}</option>
+            ))}
           </select>
         </div>
         <div>
-          <label className={ui.label}>Receipt / ref no.</label>
-          <input className={ui.input} name="reference" placeholder="Optional" />
+          <label className={ui.label}>Into account</label>
+          <select className={ui.input} name="account_id" defaultValue="" key={method} required={accounts.length > 0}>
+            <option value="" disabled>{accounts.length ? "Choose…" : "No accounts set up"}</option>
+            {suggested.map((a) => (
+              <option key={a.id} value={a.id}>{a.name}</option>
+            ))}
+            {suggested.length > 0 && suggested.length < accounts.length && <option disabled>──────────</option>}
+            {accounts
+              .filter((a) => !suggested.includes(a))
+              .map((a) => (
+                <option key={a.id} value={a.id}>{a.name}</option>
+              ))}
+          </select>
+        </div>
+        {method !== "cash" && (
+          <div>
+            <label className={ui.label}>{method === "cheque" ? "Cheque number" : method === "upi" || method === "bank" ? "UTR / transaction ID" : "Reference"}</label>
+            <input className={ui.input} name="reference" required={method === "cheque" || method === "upi" || method === "bank"} />
+          </div>
+        )}
+        {method === "cheque" && (
+          <>
+            <div>
+              <label className={ui.label}>Cheque bank</label>
+              <input className={ui.input} name="cheque_bank" placeholder="e.g. SBI" />
+            </div>
+            <div>
+              <label className={ui.label}>Cheque date</label>
+              <DateInput name="cheque_date" />
+            </div>
+          </>
+        )}
+        <div className={method === "cash" ? "sm:col-span-3" : method === "cheque" ? "" : "sm:col-span-2"}>
+          <label className={ui.label}>Note</label>
+          <input className={ui.input} name="note" placeholder={method === "cash" ? "Receipt book no., who brought it…" : "Optional"} />
         </div>
       </div>
-      <button className={ui.buttonAccent} disabled={pending}>{pending ? "Saving…" : "Save payment"}</button>
+      {method === "cheque" && <p className={ui.muted}>The fees stay unpaid until you mark the cheque cleared (Receipts, below).</p>}
+      <button className={ui.buttonAccent} disabled={pending || picked.size === 0}>{pending ? "Saving…" : "Save receipt"}</button>
+    </form>
+  );
+}
+
+// ---------- Follow-up ----------
+
+export function FollowupForm({ studentId, compact = false }: { studentId: string; compact?: boolean }) {
+  const [state, action, pending] = useActionState(addFollowup.bind(null, studentId), undefined);
+  const [outcome, setOutcome] = useState("promised");
+  return (
+    <form action={action} className="space-y-3">
+      <Feedback state={state} />
+      <div className={`grid gap-3 ${compact ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
+        <div>
+          <label className={ui.label}>How</label>
+          <select className={ui.input} name="kind" defaultValue="call">
+            <option value="call">Phone call</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="in_person">In person</option>
+          </select>
+        </div>
+        <div>
+          <label className={ui.label}>Spoke with</label>
+          <select className={ui.input} name="spoke_with" defaultValue="Father">
+            {["Father", "Mother", "Guardian", "Student", "Nobody"].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className={ui.label}>What they said</label>
+          <select className={ui.input} name="outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+            <option value="promised">Promised to pay</option>
+            <option value="more_time">Asked for more time</option>
+            <option value="not_reachable">Not reachable</option>
+            <option value="dispute">Disputes the fee</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        {(outcome === "promised" || outcome === "more_time") && (
+          <>
+            <div>
+              <label className={ui.label}>Will pay by</label>
+              <DateInput name="promised_date" min={today()} required={outcome === "promised"} />
+            </div>
+            <div>
+              <label className={ui.label}>Amount promised (₹)</label>
+              <input className={ui.input} name="promised_amount" inputMode="decimal" placeholder="Full amount" />
+            </div>
+          </>
+        )}
+        <div>
+          <label className={ui.label}>Next follow-up</label>
+          <DateInput name="next_followup_date" min={today()} />
+        </div>
+        <div className={compact ? "sm:col-span-3" : "sm:col-span-4"}>
+          <label className={ui.label}>Remarks</label>
+          <textarea className={ui.input} name="remark" rows={2} placeholder="What exactly was said" />
+        </div>
+      </div>
+      <p className={ui.muted}>With a promised date and no follow-up date, the case comes back to the list if the date passes unpaid.</p>
+      <button className={ui.button} disabled={pending}>{pending ? "Saving…" : "Save follow-up"}</button>
+    </form>
+  );
+}
+
+export function CloseCaseForm({ caseId }: { caseId: string }) {
+  const [state, action, pending] = useActionState(closeCase.bind(null, caseId), undefined);
+  return (
+    <form action={action} className="space-y-2">
+      <Feedback state={state} />
+      <div className="flex flex-wrap items-end gap-2">
+        <div>
+          <label className={ui.label}>Reason</label>
+          <select className={ui.input} name="reason" defaultValue="manual">
+            <option value="manual">Settled / written off</option>
+            <option value="left">Student left</option>
+          </select>
+        </div>
+        <div className="min-w-60 flex-1">
+          <label className={ui.label}>Note</label>
+          <input className={ui.input} name="note" required placeholder="Why it's being closed" />
+        </div>
+        <button className={ui.buttonSecondary} disabled={pending}>{pending ? "Closing…" : "Close case"}</button>
+      </div>
+      <p className={ui.muted}>Cases close by themselves once the overdue fees are received or waived.</p>
     </form>
   );
 }
@@ -167,28 +381,7 @@ export function RemindButton({ dueIds, label, secondary = true }: { dueIds: stri
   );
 }
 
-// ---------- Student: custom fee and extra charge ----------
-
-export function OverrideForm({ studentId, batchId, amount, note, mode }: { studentId: string; batchId: string; amount: number | null; note: string | null; mode: "monthly" | "installments" }) {
-  const [state, action, pending] = useActionState(saveOverride.bind(null, studentId, batchId), undefined);
-  return (
-    <form action={action} className="space-y-2">
-      <Feedback state={state} />
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="w-36">
-          <label className={ui.label}>{mode === "monthly" ? "Custom fee / month" : "Custom course total"}</label>
-          <input className={ui.input} name="amount" inputMode="decimal" defaultValue={amount ?? ""} placeholder="Batch fee" />
-        </div>
-        <div className="min-w-40 flex-1">
-          <label className={ui.label}>Reason</label>
-          <input className={ui.input} name="note" defaultValue={note ?? ""} placeholder="e.g. sibling discount" />
-        </div>
-        <button className={ui.buttonSecondary} disabled={pending}>{pending ? "Saving…" : "Save"}</button>
-      </div>
-      <p className={ui.muted}>Leave empty to use the batch fee. Updates every unpaid due of this batch.</p>
-    </form>
-  );
-}
+// ---------- Extra charge ----------
 
 export function ChargeForm({ studentId, batches }: { studentId: string; batches: { id: string; name: string }[] }) {
   const [state, action, pending] = useActionState(addCharge.bind(null, studentId), undefined);
@@ -223,7 +416,7 @@ export function ChargeForm({ studentId, batches }: { studentId: string; batches:
   );
 }
 
-// ---------- Settings ----------
+// ---------- Settings and accounts ----------
 
 export function FeeSettingsForm({ on, before, after }: { on: boolean; before: number; after: number }) {
   const [state, action, pending] = useActionState(saveFeeSettings, undefined);
@@ -247,6 +440,35 @@ export function FeeSettingsForm({ on, before, after }: { on: boolean; before: nu
       </div>
       <p className={ui.muted}>0 turns that reminder off. A family gets at most one fee reminder a day, manual ones included.</p>
       <button className={ui.button} disabled={pending}>{pending ? "Saving…" : "Save"}</button>
+    </form>
+  );
+}
+
+export function AccountForm({ id = null, initial }: { id?: string | null; initial?: { name: string; kind: string; details: string | null } }) {
+  const [state, action, pending] = useActionState(saveAccount.bind(null, id), undefined);
+  return (
+    <form action={action} className="space-y-2">
+      <Feedback state={state} />
+      <div className="grid gap-2 sm:grid-cols-[1fr_10rem_1fr_auto] sm:items-end">
+        <div>
+          <label className={ui.label}>Name</label>
+          <input className={ui.input} name="name" required defaultValue={initial?.name ?? ""} placeholder="HDFC current ••4521" />
+        </div>
+        <div>
+          <label className={ui.label}>Type</label>
+          <select className={ui.input} name="kind" defaultValue={initial?.kind ?? "bank"}>
+            <option value="bank">Bank account</option>
+            <option value="upi">UPI ID</option>
+            <option value="cash">Cash desk</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div>
+          <label className={ui.label}>Details</label>
+          <input className={ui.input} name="details" defaultValue={initial?.details ?? ""} placeholder="A/c no., IFSC or UPI ID" />
+        </div>
+        <button className={id ? ui.buttonSecondary : ui.button} disabled={pending}>{pending ? "Saving…" : id ? "Save" : "Add account"}</button>
+      </div>
     </form>
   );
 }

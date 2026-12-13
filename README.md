@@ -413,24 +413,31 @@ such as "Kaushambi Doubts & Test" (8 AM–8 PM, every day, every student of the 
 ## Fees (admin, boss and director only)
 
 Setup:
-1. Supabase → SQL Editor → run `supabase/migrations/0017_fees.sql` **before** deploying.
-2. In YCloud, create a **Utility** template named `fee_reminder` (language English US) and wait for approval. Example body:
+1. Supabase → SQL Editor → run `supabase/migrations/0017_fees.sql` (if not run yet), then `0018_fees_v2.sql`, **before**
+   deploying. 0018 keeps everything already entered: each student gets their own fee row (with any custom fee), old
+   payments become receipts, and month dues of students in two batches are fixed (they used to share one key).
+2. Fees → **Accounts & settings**: add where money is received (bank accounts, UPI IDs, cash desks).
+3. Fees → **Fee setup**: per batch, a default (amount, due day 1–28, first month) for students who join, and a table to
+   set **each student's own fee and due day** (and optional last month / stop charging).
+4. WhatsApp: in YCloud create a **Utility** template `fee_reminder` (English US), body values `{{1}}` student,
+   `{{2}}` what for, `{{3}}` amount due (₹), `{{4}}` due date, `{{5}}` contact. Example:
    > Dear Parent, this is a reminder that the fee for {{1}} ({{2}}) of {{3}} is due on {{4}}. Please ignore if already paid. For queries, call {{5}}. – Ranjan Tutorials
 
-   `{{1}}` student, `{{2}}` what for (e.g. "XII Accounts B1 (I) · Dec 2026"), `{{3}}` amount due (₹), `{{4}}` due date (DD/MM/YYYY),
-   `{{5}}` contact number. Another name can be set with `WHATSAPP_TEMPLATE_FEE`.
-3. Fees → **Fee plans by batch**: set each batch's fee — monthly (amount + due day 1–28 + first month) or installments
-   (name, amount, due date for each).
-4. When the template is approved: Fees → Automatic reminders → tick ON.
+   Name can be changed with `WHATSAPP_TEMPLATE_FEE`. When approved, turn on automatic reminders (Accounts & settings).
 
 How it works:
-- Dues are created for every active student of a batch with a plan: each month (from the plan's first month, or the month
-  the student joined the batch if later) and every installment. They appear 7 days before the due date.
-- A student's **custom fee** (their Fees page) replaces the batch fee for that batch: the monthly amount, or the course
-  total split across the installments in the same proportions. It updates all their unpaid dues in that batch.
-- Changing a batch's fee updates unpaid dues from today on; months already past keep their amount.
-- Record payments (part payments allowed; cash / UPI / bank / cheque + receipt no.), undo a payment, waive a due, or add
-  a one-off charge (admission fee, books, a month before the plan started).
-- Reminders: "Send reminder" for one student or for every family in the current list, and automatic ones N days before,
-  on, and N days after the due date (if still unpaid). One WhatsApp per family per day at most, to the parent's number.
-  They show on the Alerts page.
+- **Dues**: one per student per batch per month on the student's own due day, created up to 7 days ahead. A fee change
+  applies to unpaid dues from this month on. One-off charges can be added per student.
+- **Receipts**: amount, date, mode (cash / UPI / NEFT-IMPS / cheque / card), account it went into, UTR or cheque number
+  (required for UPI, bank and cheque), receipt number. One receipt can pay several fees (oldest first, ticked ones only).
+  **Cheques** count only once marked cleared; a bounced cheque makes the fees unpaid again (and reopens follow-up).
+- **Follow-up cases** (one per student): open automatically when a fee becomes overdue, close automatically once the
+  overdue fees are received (or waived / student left). Staff add notes: call / WhatsApp / in person, who answered,
+  outcome (promised, more time, not reachable, dispute), promised date + amount, next follow-up date, remarks. Payments,
+  reminders and cheque updates are added to the history by the app. The **Follow-ups** tab lists what to do today:
+  broken promises first, then follow-ups due, then new cases nobody has called.
+- **Report**: collections by account and by mode for any dates (match against bank statements), every receipt,
+  outstanding per student with promise and last note, and every case with its full history. Filters: batch, centre,
+  account, mode. Excel download (Summary, Receipts, Outstanding, Follow-ups) and print.
+- **Reminders**: manual (one student or every family listed) and automatic N days before / on / N days after the due date.
+  One per family per day. They appear on the Alerts page and in the case history.
