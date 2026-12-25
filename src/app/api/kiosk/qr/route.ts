@@ -5,6 +5,7 @@ import { currentQrToken } from "@/lib/qr";
 import { nowIST, toMinutes } from "@/lib/time";
 import { isOpenAt } from "@/lib/checkin";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
+import { loadOverrides } from "@/lib/class-overrides";
 
 export const dynamic = "force-dynamic";
 
@@ -32,12 +33,13 @@ export async function GET(request: NextRequest) {
     .eq("batch_sessions.session_date", date)
     .not("checked_in_at", "is", null);
   if (mine) recentQ = recentQ.in("batch_sessions.batch_id", mine.length ? mine : none);
-  const [{ data: batches }, { data: recent }] = await Promise.all([
+  const [{ data: batches }, { data: recent }, overrides] = await Promise.all([
     supabase.from("batches").select("id, name, schedule").eq("active", true),
     recentQ.order("checked_in_at", { ascending: false }).limit(8),
+    loadOverrides(supabase, date),
   ]);
 
-  const open = batchesOnDay((batches ?? []) as { id: string; name: string; schedule: Schedule }[], weekday)
+  const open = batchesOnDay((batches ?? []) as { id: string; name: string; schedule: Schedule }[], weekday, overrides)
     .filter((b) => isOpenAt(b, minutes) && (!mine || mine.includes(b.id)))
     .sort((a, b) => Math.abs(toMinutes(a.start_time) - minutes) - Math.abs(toMinutes(b.start_time) - minutes));
   const ids = open.map((b) => b.id);

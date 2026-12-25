@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatDate, formatTime, nowIST, toMinutes } from "@/lib/time";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
+import { loadOverrides } from "@/lib/class-overrides";
 
 /** Check-in opens this many minutes before a batch starts and stays open until it ends. */
 export const OPENS_BEFORE_MIN = 15;
@@ -56,15 +57,20 @@ export async function findCurrentBatch(
   batchId: string | null = null,
 ): Promise<CurrentBatch | { error: string }> {
   const { date, weekday, minutes } = nowIST(now);
-  const { data } = await db
-    .from("student_batches")
-    .select("batches!inner(id, name, schedule, late_after_min, active, drop_in)")
-    .eq("student_id", studentId)
-    .eq("batches.active", true);
+  const [{ data }, overrides] = await Promise.all([
+    db
+      .from("student_batches")
+      .select("batches!inner(id, name, schedule, late_after_min, active, drop_in)")
+      .eq("student_id", studentId)
+      .eq("batches.active", true),
+    // Rescheduled / extra classes today replace the weekly timing.
+    loadOverrides(db, date),
+  ]);
 
   const todays: Batch[] = batchesOnDay(
     ((data ?? []) as unknown as { batches: Omit<Batch, "start_time" | "end_time"> }[]).map((r) => r.batches),
     weekday,
+    overrides,
   );
 
   const open = todays.filter((b) => isOpenAt(b, minutes));
@@ -87,7 +93,7 @@ export async function findCurrentBatch(
       .eq("id", batchId)
       .eq("active", true)
       .maybeSingle();
-    const hostToday = host ? batchesOnDay([host as Omit<Batch, "start_time" | "end_time">], weekday)[0] : undefined;
+    const hostToday = host ? batchesOnDay([host as Omit<Batch, "start_time" | "end_time">], weekday, overrides)[0] : undefined;
     if (!hostToday || !isOpenAt(hostToday, minutes)) {
       return { error: `Check-in for ${host?.name ?? "that batch"} isn't open right now.` };
     }

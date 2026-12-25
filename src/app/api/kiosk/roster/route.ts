@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isOpenAt } from "@/lib/checkin";
 import { nowIST } from "@/lib/time";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
+import { loadOverrides } from "@/lib/class-overrides";
 
 export const dynamic = "force-dynamic";
 
@@ -20,12 +21,12 @@ export async function GET() {
   const db = createAdminClient();
   const { date, weekday, minutes } = nowIST();
 
-  const { data: batches } = await db
-    .from("batches")
-    .select("id, name, schedule")
-    .eq("active", true);
+  const [{ data: batches }, overrides] = await Promise.all([
+    db.from("batches").select("id, name, schedule").eq("active", true),
+    loadOverrides(db, date),
+  ]);
   // Most recently opened first (latest start time at the top), so the class that just opened is easiest to find.
-  const open = batchesOnDay((batches ?? []) as { id: string; name: string; schedule: Schedule }[], weekday)
+  const open = batchesOnDay((batches ?? []) as { id: string; name: string; schedule: Schedule }[], weekday, overrides)
     .filter((b) => isOpenAt(b, minutes) && (!mine || mine.includes(b.id)))
     .sort((a, b) => b.start_time.localeCompare(a.start_time) || a.name.localeCompare(b.name));
   if (open.length === 0) return NextResponse.json({ batches: [], onlyMine: !!mine }, { headers: { "Cache-Control": "no-store" } });

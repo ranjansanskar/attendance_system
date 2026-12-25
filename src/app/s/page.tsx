@@ -6,6 +6,7 @@ import { formatClockIST, formatDate, formatTime, nowIST } from "@/lib/time";
 import { chipBase, statusChip, statusLabel, statusSymbol, ui } from "@/components/ui";
 import { Logo } from "@/components/logo";
 import { batchesOnDay, type Schedule } from "@/lib/schedule";
+import { loadOverrides } from "@/lib/class-overrides";
 import { attendanceStreak } from "@/lib/streak";
 import { usesDefaultPin } from "@/lib/pin";
 import { countEnrolled, getFaceSettings } from "@/lib/face";
@@ -83,10 +84,18 @@ export default async function StudentHome() {
   }[];
   const extraCount = extras.filter((e) => e.guest_status === "approved").length;
 
-  const todays = batchesOnDay(
-    ((batchRows ?? []) as unknown as { batches: { name: string; schedule: Schedule } }[]).map((r) => r.batches),
-    weekday,
-  );
+  // Today's classes, with rescheduled / extra classes at their new time. Classes called off today
+  // (cancelled, holiday, or moved to another day) are left out.
+  const myBatches = ((batchRows ?? []) as unknown as { batches: { id: string; name: string; schedule: Schedule } }[]).map((r) => r.batches);
+  const myIds = myBatches.map((b) => b.id);
+  const [overrides, { data: offRows }] = await Promise.all([
+    loadOverrides(db, date, myIds),
+    myIds.length
+      ? db.from("batch_sessions").select("batch_id").eq("session_date", date).in("batch_id", myIds).neq("status", "scheduled")
+      : Promise.resolve({ data: [] as { batch_id: string }[] }),
+  ]);
+  const offToday = new Set((offRows ?? []).map((r) => r.batch_id));
+  const todays = batchesOnDay(myBatches, weekday, overrides).filter((b) => !offToday.has(b.id));
 
   const recs = (records ?? []) as unknown as Rec[];
   // Drop-in (doubts / test) visits aren't part of the % (nobody is absent there); they count as additional classes.

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { allowedBatchIds, isAdminRole, requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatClockIST, formatDate, formatTime, nowIST, toMinutes, weekdayOf } from "@/lib/time";
-import { batchesOnDay, firstStart, formatSchedule, ruleFor, type Schedule } from "@/lib/schedule";
+import { batchesOnDay, firstStart, formatSchedule, overrideLabel, timingFor, type Schedule } from "@/lib/schedule";
+import { loadOverrides } from "@/lib/class-overrides";
 import { getFaceSettings } from "@/lib/face";
 import { alertChip, alertLabel, ui, type AlertStatus } from "@/components/ui";
 import { markAttendance } from "./actions";
@@ -59,7 +60,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const { data: batchRows } = await batchQuery;
   const batches = ((batchRows ?? []) as Batch[]).sort((a, b) => firstStart(a.schedule).localeCompare(firstStart(b.schedule)));
   const weekday = weekdayOf(date);
-  const onDay = batchesOnDay(batches, weekday);
+  // Rescheduled / extra classes on this date use their own timing.
+  const overrides = await loadOverrides(db, date, batches.map((b) => b.id));
+  const onDay = batchesOnDay(batches, weekday, overrides);
 
   // Default: the batch running now, else the next one today, else the first of the day.
   const pickDefault = () => {
@@ -71,7 +74,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     );
   };
   const batch = batches.find((b) => b.id === sp.batch) ?? pickDefault();
-  const rule = batch ? ruleFor(batch.schedule, weekday) : null;
+  const rule = batch ? timingFor(batch, weekday, overrides) : null;
 
   const daysBack = (Date.parse(now.date) - Date.parse(date)) / 86_400_000;
   const canEdit = isAdminRole(staff.role) || daysBack <= 7;
@@ -410,8 +413,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             submitOnChange
             placeholder="Batch name or time (e.g. 4pm)"
             options={batches.map((b) => {
-              const r = ruleFor(b.schedule, weekday);
-              return { value: b.id, label: b.name, hint: r ? formatTime(r.start_time) : "not on this day", tokens: scheduleTokens(b.schedule) };
+              const r = timingFor(b, weekday, overrides);
+              const hint = r ? `${formatTime(r.start_time)}${r.override ? ` · ${overrideLabel(r.override, date)}` : ""}` : "not on this day";
+              return { value: b.id, label: b.name, hint, tokens: scheduleTokens(b.schedule) };
             })}
           />
         </div>
@@ -421,7 +425,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       {batch && (
         <p className={ui.muted}>
           {batch.name} ·{" "}
-          {rule ? `${formatTime(rule.start_time)}–${formatTime(rule.end_time)}` : `no class on this weekday (${formatSchedule(batch.schedule)})`}{" "}
+          {rule ? `${formatTime(rule.start_time)}–${formatTime(rule.end_time)}` : `no class on this weekday (${formatSchedule(batch.schedule)})`}
+          {rule?.override ? ` (${overrideLabel(rule.override, date)})` : ""}{" "}
           · {formatDate(date)}. Highlighted rows are worth a look: compare the two photos.
         </p>
       )}

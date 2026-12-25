@@ -2,7 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSession } from "@/lib/checkin";
 import { formatTime, nowIST, toMinutes, weekdayOf } from "@/lib/time";
-import { ruleFor, type Schedule } from "@/lib/schedule";
+import { ruleFor, timingFor, type Schedule } from "@/lib/schedule";
+import { loadOverrides } from "@/lib/class-overrides";
 import { sendAbsentTemplate } from "@/lib/whatsapp";
 import { sendNotifications } from "@/lib/notifications";
 import { runFeeJob } from "@/lib/fees";
@@ -40,10 +41,13 @@ export async function markAbsentees(db: SupabaseClient, now = new Date()) {
     .eq("active", true)
     .eq("drop_in", false); // drop-in (doubts / test) batches: nobody is expected, so nobody is marked absent
 
+  // Rescheduled / extra classes today use their own timing instead of the weekly one.
+  const overrides = await loadOverrides(db, date);
+
   let marked = 0;
   for (const b of batches ?? []) {
     // Today's timing for this batch (batches can meet at different times on different days).
-    const rule = ruleFor(b.schedule as Schedule, weekday);
+    const rule = timingFor({ id: b.id, schedule: b.schedule as Schedule }, weekday, overrides);
     if (!rule) continue;
     if (minutes < toMinutes(rule.start_time) + b.absent_after_min) continue;
 
@@ -158,13 +162,14 @@ export async function sendAlerts(db: SupabaseClient, now = new Date()) {
 
     const { data: att } = await db
       .from("attendance")
-      .select("status, students(name), batch_sessions(session_date, batches(name, schedule))")
+      .select("status, students(name), batch_sessions(*, batches(name, schedule))")
       .eq("id", a.attendance_id)
       .single();
     const rec = att as unknown as {
       status: string;
       students: { name: string };
-      batch_sessions: { session_date: string; batches: { name: string; schedule: Schedule } };
+      // "*" so this still works before migration 0019 adds start_time (a rescheduled / extra class's own time).
+      batch_sessions: { session_date: string; start_time?: string | null; batches: { name: string; schedule: Schedule } };
     } | null;
 
     if (!rec || rec.status !== "absent") {
@@ -177,7 +182,9 @@ export async function sendAlerts(db: SupabaseClient, now = new Date()) {
     }
 
     const d = new Date(`${rec.batch_sessions.session_date}T12:00:00Z`);
-    const dayRule = ruleFor(rec.batch_sessions.batches.schedule, weekdayOf(rec.batch_sessions.session_date));
+    const dayRule = rec.batch_sessions.start_time
+      ? { start_time: rec.batch_sessions.start_time }
+      : ruleFor(rec.batch_sessions.batches.schedule, weekdayOf(rec.batch_sessions.session_date));
     const res = await sendAbsentTemplate(a.to_phone, {
       institute: s.institute_name,
       student: rec.students.name,

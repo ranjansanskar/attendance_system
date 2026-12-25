@@ -1,7 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOpenAt } from "@/lib/checkin";
-import { batchesOnDay, type Schedule } from "@/lib/schedule";
+import { batchesOnDay, overrideLabel, type Schedule } from "@/lib/schedule";
+import { loadOverrides } from "@/lib/class-overrides";
 import { buildReport, type Mark } from "@/lib/reports";
 import { listCentres } from "@/lib/centre";
 import { nowIST, toMinutes, weekdayOf } from "@/lib/time";
@@ -35,6 +36,8 @@ export type TodayBatch = DashBatch & {
   state: "upcoming" | "live" | "done" | "off";
   offLabel?: string;
   note?: string | null;
+  /** Set for a rescheduled or extra class today, e.g. "Extra class", "Moved from 24 Dec". */
+  changeLabel?: string;
 };
 
 export type FollowUp = {
@@ -110,7 +113,7 @@ export async function loadDashboard(
   const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
   const from = addDays(today, -(GRID_DAYS - 1));
 
-  const [sessions, marks, members, failedAlerts, failedNotes, report] = await Promise.all([
+  const [sessions, marks, members, failedAlerts, failedNotes, report, overrides] = await Promise.all([
     db.from("batch_sessions").select("batch_id, status, note").eq("session_date", today).in("batch_id", ids),
     db
       .from("attendance")
@@ -126,6 +129,7 @@ export async function loadDashboard(
       ? db.from("notifications").select("id", { count: "exact", head: true }).eq("status", "failed").gte("created_at", since)
       : Promise.resolve({ count: 0 }),
     regularIds.length ? buildReport(db, from, today, null, regularIds) : Promise.resolve(null),
+    loadOverrides(db, today, viewIds),
   ]);
 
   // ---- today ----
@@ -136,7 +140,7 @@ export async function loadDashboard(
     c[m.status]++;
     counts.set(m.batch_sessions.batch_id, c);
   }
-  const todays: TodayBatch[] = batchesOnDay(view, weekday).map((b) => {
+  const todays: TodayBatch[] = batchesOnDay(view, weekday, overrides).map((b) => {
     const s = statusOf.get(b.id);
     const off = !!s && s.status !== "scheduled";
     return {
@@ -145,6 +149,7 @@ export async function loadDashboard(
       state: off ? "off" : isOpenAt(b, nowMin) ? "live" : nowMin > toMinutes(b.end_time) ? "done" : "upcoming",
       offLabel: off ? (s!.status === "holiday" ? "Holiday" : "Cancelled") : undefined,
       note: s?.note ?? null,
+      changeLabel: b.override ? overrideLabel(b.override, today) : undefined,
     };
   });
   const regularToday = todays.filter((b) => !b.drop_in);

@@ -26,6 +26,7 @@ export function TeacherClasses({ batches }: { batches: TodayBatch[] }) {
                   <p className="font-display truncate text-lg font-extrabold text-zinc-900 dark:text-zinc-100">{b.name}</p>
                   <p className={ui.muted}>
                     {formatTime(b.start_time)} – {formatTime(b.end_time)}
+                    {b.changeLabel && <span className="font-semibold text-amber-700 dark:text-amber-400"> · {b.changeLabel}</span>}
                   </p>
                 </div>
                 <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${chip.cls}`}>{chip.text}</span>

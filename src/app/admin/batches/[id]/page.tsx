@@ -2,15 +2,16 @@ import { formatDate } from "@/lib/time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isAdminRole, isTopRole, type PanelRole, requireStaff, ROLE_LABEL } from "@/lib/auth";
-import { formatClockIST, todayIST } from "@/lib/time";
+import { formatClockIST, formatTime, todayIST, weekdayOf } from "@/lib/time";
 import { ui } from "@/components/ui";
 import { BatchForm, type BatchValues } from "../batch-form";
 import { SessionForm } from "../session-form";
-import { mergeBatch, setBatchActive, setBatchTeachers, setSessionStatus, updateBatch } from "../actions";
+import { addExtraClass, mergeBatch, rescheduleClass, setBatchActive, setBatchTeachers, setSessionStatus, undoClassChange, updateBatch } from "../actions";
+import { ClassChangeForm, UndoClassChange, type UpcomingClass } from "../class-change-form";
 import { MergeForm } from "../merge-form";
 import { DangerDelete } from "@/components/danger-delete";
 import { deleteBatch } from "../../delete-actions";
-import { formatSchedule, type Schedule } from "@/lib/schedule";
+import { formatSchedule, ruleFor, type Schedule } from "@/lib/schedule";
 import { listCentres } from "@/lib/centre";
 import { BatchMembers, type Candidate } from "./batch-members";
 
@@ -51,6 +52,36 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     supabase.from("batch_teachers").select("staff_id, staff(name)").eq("batch_id", id),
   ]);
   if (!batch) notFound();
+
+  // Next 8 weeks of classes, for rescheduling, and the rescheduled / extra classes among them.
+  // select("*"): before migration 0019 there are no timing columns, and every class follows the timetable.
+  const horizon = new Date(Date.parse(`${today}T12:00:00Z`) + 56 * 86_400_000).toISOString().slice(0, 10);
+  const { data: upcomingRows } = await supabase
+    .from("batch_sessions")
+    .select("*")
+    .eq("batch_id", id)
+    .gte("session_date", today)
+    .lte("session_date", horizon);
+  type UpRow = { session_date: string; status: string; note: string | null; start_time?: string | null; end_time?: string | null; kind?: string; moved_from?: string | null };
+  const upByDate = new Map(((upcomingRows ?? []) as UpRow[]).map((r) => [r.session_date, r]));
+  const dayLabel = (d: string) =>
+    new Date(`${d}T12:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const upcoming: UpcomingClass[] = [];
+  for (let i = 0; i <= 56; i++) {
+    const d = new Date(Date.parse(`${today}T12:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
+    const row = upByDate.get(d);
+    const t = row?.start_time && row.end_time ? { start_time: row.start_time, end_time: row.end_time } : ruleFor(batch.schedule as Schedule, weekdayOf(d));
+    if (!t || (row && row.status !== "scheduled")) continue;
+    upcoming.push({
+      date: d,
+      label: `${dayLabel(d)} · ${formatTime(t.start_time)}${row?.kind === "extra" ? " (extra)" : row?.start_time ? " (moved)" : ""}`,
+      start: t.start_time.slice(0, 5),
+      end: t.end_time.slice(0, 5),
+    });
+  }
+  const changed = ((upcomingRows ?? []) as UpRow[])
+    .filter((r) => r.start_time && r.end_time)
+    .sort((a, b) => a.session_date.localeCompare(b.session_date));
   const { data: sessionIds } = await supabase.from("batch_sessions").select("id").eq("batch_id", id);
   const heldCount = (sessionIds ?? []).length;
   const { count: batchAttendance } = heldCount
@@ -172,6 +203,47 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
             others={(otherBatches ?? []).map((b) => ({ id: b.id, name: b.name, timings: formatSchedule(b.schedule as Schedule) }))}
             suggestedName={batch.name.replace(/\s*\([^)]*\)\s*$/, "")}
           />
+        </section>
+      )}
+
+      {isAdmin && batch.active && (
+        <section className={ui.card}>
+          <h2 className={`${ui.h2} mb-4`}>Reschedule or add a class</h2>
+          <ClassChangeForm
+            reschedule={rescheduleClass.bind(null, id)}
+            addExtra={addExtraClass.bind(null, id)}
+            upcoming={upcoming}
+            defaultDate={today}
+          />
+          {changed.length > 0 && (
+            <div className="mt-5">
+              <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">Upcoming changes</h3>
+              <ul className="mt-2 divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
+                {changed.map((r) => {
+                  const extra = r.kind === "extra";
+                  const movedDay = r.moved_from && r.moved_from !== r.session_date;
+                  return (
+                    <li key={r.session_date} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                      <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                        {dayLabel(r.session_date)} · {formatTime(r.start_time!)}–{formatTime(r.end_time!)}
+                      </span>
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                        {extra ? "Extra class" : movedDay ? `Moved from ${dayLabel(r.moved_from!)}` : "Time changed"}
+                      </span>
+                      {r.status !== "scheduled" && <span className="text-xs font-semibold text-red-700 dark:text-red-400">{r.status}</span>}
+                      {r.note && !r.note.startsWith("Moved to") && <span className={ui.muted}>{r.note}</span>}
+                      <span className="ml-auto">
+                        <UndoClassChange
+                          action={undoClassChange.bind(null, id, r.session_date)}
+                          label={extra ? "Remove extra class" : movedDay ? `Move back to ${dayLabel(r.moved_from!)}` : "Back to usual time"}
+                        />
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </section>
       )}
 

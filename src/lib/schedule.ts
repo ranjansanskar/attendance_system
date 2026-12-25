@@ -12,17 +12,54 @@ export function ruleFor(schedule: Schedule, weekday: number): ScheduleRule | nul
   return schedule.find((r) => r.days.includes(weekday)) ?? null;
 }
 
-/** A batch as it runs on one weekday: the batch fields plus that day's start/end time. */
-export function onDay<B extends { schedule: Schedule }>(batch: B, weekday: number) {
-  const rule = ruleFor(batch.schedule, weekday);
-  return rule ? { ...batch, start_time: rule.start_time, end_time: rule.end_time } : null;
+/**
+ * A class with its own timing on one date (from batch_sessions): a rescheduled class or an extra class.
+ * It replaces the weekly timetable for that batch on that date.
+ */
+export type ClassOverride = {
+  start_time: string;
+  end_time: string;
+  kind: "moved" | "extra";
+  /** For a moved class: the date it was originally on (same date = only the time changed). */
+  moved_from: string | null;
+};
+/** Overrides for one date, keyed by batch id. */
+export type DayOverrides = Map<string, ClassOverride>;
+
+/** Short label for a changed class, e.g. "Extra class", "Moved from 24 Dec", "Time changed". */
+export function overrideLabel(o: ClassOverride, date: string): string {
+  if (o.kind === "extra") return "Extra class";
+  if (!o.moved_from || o.moved_from === date) return "Time changed";
+  const d = new Date(`${o.moved_from}T12:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+  return `Moved from ${d}`;
 }
 
-/** All batches meeting on a weekday, with that day's times, earliest first. */
-export function batchesOnDay<B extends { schedule: Schedule }>(batches: B[], weekday: number) {
+/** The timing a batch runs at on a date: that date's override if any, else the weekly rule for its weekday. */
+export function timingFor(
+  batch: { id?: string; schedule: Schedule },
+  weekday: number,
+  overrides?: DayOverrides,
+): { start_time: string; end_time: string; override: ClassOverride | null } | null {
+  const o = batch.id ? overrides?.get(batch.id) : undefined;
+  if (o) return { start_time: o.start_time, end_time: o.end_time, override: o };
+  const rule = ruleFor(batch.schedule, weekday);
+  return rule ? { start_time: rule.start_time, end_time: rule.end_time, override: null } : null;
+}
+
+/** A batch as it runs on one day: the batch fields plus that day's start/end time (override first). */
+export function onDay<B extends { id?: string; schedule: Schedule }>(batch: B, weekday: number, overrides?: DayOverrides) {
+  const t = timingFor(batch, weekday, overrides);
+  return t ? { ...batch, start_time: t.start_time, end_time: t.end_time, override: t.override } : null;
+}
+
+/**
+ * All batches meeting on a day, with that day's times, earliest first.
+ * Pass the date's overrides (loadOverrides) so rescheduled and extra classes are included.
+ */
+export function batchesOnDay<B extends { id?: string; schedule: Schedule }>(batches: B[], weekday: number, overrides?: DayOverrides) {
   return batches
-    .map((b) => onDay(b, weekday))
-    .filter((b): b is B & { start_time: string; end_time: string } => b !== null)
+    .map((b) => onDay(b, weekday, overrides))
+    .filter((b): b is B & { start_time: string; end_time: string; override: ClassOverride | null } => b !== null)
     .sort((a, b) => a.start_time.localeCompare(b.start_time));
 }
 

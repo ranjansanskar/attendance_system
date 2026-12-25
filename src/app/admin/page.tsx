@@ -190,7 +190,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                         <td className={ui.td}>
                           <Link className="underline" href={`/admin/today?batch=${b.id}`}>{b.name}</Link>
                         </td>
-                        <td className={ui.td}>{formatTime(b.start_time)} – {formatTime(b.end_time)}</td>
+                        <td className={ui.td}>
+                          {formatTime(b.start_time)} – {formatTime(b.end_time)}
+                          {b.changeLabel && <span className="block text-xs font-semibold text-amber-700 dark:text-amber-400">{b.changeLabel}</span>}
+                        </td>
                         <td className={`${ui.td} text-right font-semibold tabular-nums text-green-700 dark:text-green-400`}>{b.present}</td>
                         <td className={`${ui.td} text-right font-semibold tabular-nums text-amber-600 dark:text-amber-400`}>{b.late}</td>
                         <td className={`${ui.td} text-right font-semibold tabular-nums text-red-600 dark:text-red-400`}>{b.absent}</td>
